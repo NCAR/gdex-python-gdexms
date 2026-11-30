@@ -73,6 +73,17 @@ def create_app(test_config=None):
    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
    current_user = init_auth(app)
 
+   @app.after_request
+   def security_headers(response):
+      """Browser protections: only gdexms may frame its pages (the menu's iframe),
+      no content-type sniffing, and https only once a browser has seen the site."""
+      response.headers.setdefault('X-Frame-Options', 'SAMEORIGIN')
+      response.headers.setdefault('X-Content-Type-Options', 'nosniff')
+      response.headers.setdefault('Referrer-Policy', 'same-origin')
+      if request.is_secure:
+         response.headers.setdefault('Strict-Transport-Security', 'max-age=31536000')
+      return response
+
    @app.get("/healthz")
    def healthz():
       """Liveness/readiness probe for Kubernetes; touches no database."""

@@ -11,8 +11,9 @@
 # Third-party actions are pinned to commit hashes.
 #
 # Releasing: bump the version in pyproject.toml and src/gdex_python_gdexms/__init__.py,
-# PR to main, merge, create release v<version> on main; once the image is pushed, set the
-# tag in helm/gdexms/values.yaml (PR, merge; Argo CD deploys it).
+# PR to main, merge, create release v<version> on main. Once the image is pushed, the
+# deploy-pr job opens a PR ("Deploy gdexms <version>") that sets the image tag in
+# helm/gdexms/values.yaml and appVersion in Chart.yaml; merging it deploys (Argo CD).
 #
 # Repository secrets needed (CIRRUS registry robot account for the gdex project):
 #   hub_user, hub_password
@@ -39,6 +40,8 @@ jobs:
   build:
     if: github.repository == 'NCAR/gdex-python-gdexms' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.pushed.outputs.version }}
 
     steps:
     - name: Check registry secrets
@@ -112,7 +115,9 @@ jobs:
     - name: Smoke test (container starts and answers /healthz)
       if: steps.check.outputs.ready == 'true'
       run: |
-        docker run -d --name gdexms -p 8080:8080 gdexms:smoke
+        # same restrictions as the pod securityContext in helm/gdexms/templates/deployment.yaml
+        docker run -d --name gdexms -p 8080:8080 --user 10001 --cap-drop ALL \
+          --security-opt no-new-privileges gdexms:smoke
         for i in $(seq 1 30); do
           if curl -fsS http://localhost:8080/healthz; then echo; docker rm -f gdexms; exit 0; fi
           sleep 2
@@ -132,3 +137,50 @@ jobs:
         tags: ${{ env.IMAGE }}:${{ env.VERSION }}
         cache-from: type=registry,ref=${{ env.IMAGE }}:cache
         cache-to: type=registry,ref=${{ env.IMAGE }}:cache,image-manifest=true,mode=max
+
+    - name: Record the pushed version
+      id: pushed
+      if: steps.check.outputs.ready == 'true'
+      run: echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+  # Open the PR that deploys the new image; a person still reviews and merges it
+  deploy-pr:
+    needs: build
+    if: needs.build.outputs.version != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+
+    steps:
+    - name: Check out main
+      uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+      with:
+        ref: main
+
+    - name: Set the image tag and appVersion
+      run: |
+        sed -i "s|\(image: $IMAGE:\)[^ ]*|\1$VERSION|" helm/gdexms/values.yaml
+        sed -i "s|^appVersion: \"[^\"]*\"|appVersion: \"$VERSION\"|" helm/gdexms/Chart.yaml
+        if git diff --quiet; then
+          echo "::notice::the chart already deploys $VERSION; no PR needed"
+          echo "SKIP=1" >> "$GITHUB_ENV"
+        fi
+        git diff
+
+    - name: Open the deploy PR
+      if: env.SKIP != '1'
+      run: |
+        BRANCH="deploy-$VERSION"
+        git config user.name "github-actions[bot]"
+        git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+        git checkout -b "$BRANCH"
+        git commit -am "Deploy image $VERSION"
+        git push origin "$BRANCH"
+        gh pr create --base main --head "$BRANCH" --title "Deploy gdexms $VERSION" --body \
+          "Sets helm/gdexms to $IMAGE:$VERSION (built by release $GITHUB_REF_NAME) and Chart appVersion to $VERSION. Merging deploys it through Argo CD.
+
+        Opened by the Build and push image workflow."

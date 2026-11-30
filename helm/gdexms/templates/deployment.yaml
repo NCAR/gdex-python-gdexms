@@ -26,10 +26,21 @@ spec:
         # bump webapp.secretsVersion to restart the pod with re-read secrets
         gdexms/secrets-version: {{ .Values.webapp.secretsVersion | quote }}
     spec:
+      # The image runs as the unprivileged user 10001 (see Dockerfile); refuse root,
+      # privilege escalation and extra Linux capabilities
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
       containers:
       - name: {{ .Values.webapp.name }}
         image: {{ .Values.webapp.container.image }}
         imagePullPolicy: IfNotPresent
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: ["ALL"]
         resources:
           requests:
             memory: {{ .Values.webapp.container.requests.memory }}
