@@ -20,6 +20,7 @@ USER 10001
 
 EXPOSE 8080
 
-# Sync workers: rda_python_common keeps one DB connection per process and is not thread-safe.
-CMD ["gunicorn", "--bind", "0.0.0.0:8080", "--workers", "2", "--access-logfile", "-", \
+# Port, 2 sync workers and the access log (without successful health checks): see
+# src/gdex_python_gdexms/gunicorn_conf.py
+CMD ["gunicorn", "--config", "python:gdex_python_gdexms.gunicorn_conf", \
      "gdex_python_gdexms.app:create_app()"]
