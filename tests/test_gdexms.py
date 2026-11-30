@@ -33,3 +33,16 @@ def test_security_headers():
    assert "Strict-Transport-Security" not in resp.headers          # plain http (local dev)
    resp = client.get("/healthz", headers={"X-Forwarded-Proto": "https"})   # behind the ingress
    assert resp.headers["Strict-Transport-Security"] == "max-age=31536000"
+
+
+def test_access_log_skips_successful_health_checks():
+   import logging
+   from gdex_python_gdexms.gunicorn_conf import SkipHealthChecks
+   f = SkipHealthChecks()
+
+   def line(req, status):
+      msg = '10.0.0.1 - - [30/Nov/2026:17:04:24 -0600] "{}" {} 33 "-" "kube-probe/1.31"'.format(req, status)
+      return logging.LogRecord('gunicorn.access', logging.INFO, '', 0, msg, None, None)
+   assert not f.filter(line('GET /healthz HTTP/1.1', 200))
+   assert f.filter(line('GET /healthz HTTP/1.1', 500))            # a failing check is still logged
+   assert f.filter(line('GET /dsarch_webfile.php HTTP/1.1', 200))
