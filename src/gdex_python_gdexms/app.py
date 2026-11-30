@@ -125,7 +125,8 @@ def create_app(test_config=None):
             resp.headers['Pragma'] = 'no-cache'
             resp.headers['Content-Disposition'] = 'attachment; filename="{}.csv"'.format(pobj.editor.table_name)
          else:
-            return render_template('page_shell.html', ajax_url=request.path, pre_html=pobj.pre_html())
+            return render_template('page_shell.html', ajax_url=request.path, pre_html=pobj.pre_html(),
+                                   version=__version__)
       except (EditorDBError, EditorError, ValueError) as err:
          # the PHP died with a plain-text message, which the browser shows in an alert
          return Response(str(err), mimetype='text/plain')

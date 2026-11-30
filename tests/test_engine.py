@@ -167,11 +167,30 @@ def test_summary_and_export():
    assert '"1","dsarch","a ""q""b"' in csv and csv.endswith('\r\n')
 
 
+@pytest.mark.parametrize('page_name, not_summed', [
+   ('rdadb_public_user', ['country']),
+   ('rdadb_ncar_user', ['country']),
+   ('dsupdt_control', ['cntlid', 'cntloffset', 'cntltime', 'updtcntl', 'emailcntl', 'errorcntl']),
+])
+def test_summary_sums_only_count_and_size_columns(page_name, not_summed):
+   ret, db, _, _ = run(page_name, 'show_summary', rows=[{}])
+   sums = [sql for sql, _ in db.log if 'sum(' in sql]
+   for col in not_summed:
+      assert not any('.' + col + '"' in sql or '.' + col + ')' in sql for sql in sums), col
+   assert 'Total Records:' in layer(ret, 'recordLayer')
+
+
 def test_webfile_requires_valid_dsid():
    ret, _, session, _ = run('dsarch_webfile', 'update_html')
    assert layer(ret, 'tableLayer') == '<b>Please enter a Dataset ID to view records.</b>'
    ret, _, session, _ = run('dsarch_webfile', 'set_dsid', 'ds083.2', session={})
    assert session['wfile_dsid'] == '' and any('Invalid dataset id' in s for s in scripts(ret))
+
+
+def test_messages_use_the_copyable_panel():
+   ret, _, _, _ = run('rdadb_org_type', 'no_such_action')
+   msgs = [s for s in scripts(ret) if 'no_such_action' in s]
+   assert msgs and msgs[0].startswith("showMessagePanel('Warning', ") and 'alert(' not in ''.join(scripts(ret))
 
 
 def test_format_helpers():
@@ -191,6 +210,8 @@ def client():
 def test_routes(client):
    page = client.get('/rdadb_org_type.php')
    assert page.status_code == 200 and b'var ajaxUrl = "/rdadb_org_type.php";' in page.data
+   assert b'js/message_panel.js' in page.data and b'var gdexmsVersion = "' in page.data
+   assert client.get('/js/message_panel.js').status_code == 200
    resp = client.post('/rdadb_org_type.php', data={'json': json.dumps({'action': 'update_html', 'info': ''})})
    assert resp.status_code == 200 and any(r.get('layer_id') == 'tableLayer' for r in resp.get_json())
    assert 'mate_user_id=' in resp.headers.get('Set-Cookie', '')
