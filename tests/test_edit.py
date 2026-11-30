@@ -1,7 +1,9 @@
 # test_edit.py: add/edit/delete, record locks and column preferences, with a scripted fake database
 
+import time
 from contextlib import contextmanager
 
+from gdex_python_gdexms.editor import edit
 from gdex_python_gdexms.pages import PAGES
 
 
@@ -63,7 +65,7 @@ class WriteDB:
       if s.startswith('update') and "= %s, pid = %s" in s and self.lock_count is not None:
          return self.lock_count
       if s.startswith('update') and "= %s, pid = %s" in s:
-         return len(vals) - 5        # lock update: 3 set values + ids + 2 condition values
+         return len(vals) - 7        # lock update: 3 set values + ids + 4 condition values
       return self.rowcount
 
    def writes(self):
@@ -291,3 +293,48 @@ def test_show_hide_screen_and_order():
    assert db.writes()[0] == ('update mate_columns set order_num = 0 where mate_user_id = %s and mate_var_prefix = %s',
                              ['u1', 'org_type-org_type'])
    assert 'Sortable.create("columnOrderList"' in scripts(ret)[-1]
+
+
+# ---- stale gdexms locks (1.0.4) -------------------------------------------------
+
+def test_stale_gdexms_lock_can_be_taken_over():
+   now = int(time.time())
+   run('dscheck_check', 'edit_row', '7', db=WriteDB(record={'cindex': 7}), session={})
+   _, db, _ = run('dscheck_check', 'edit_row', '7', db=WriteDB(record={'cindex': 7}), session={})
+   check = [(s, v) for s, v in db.log if 'pid > 0 and' in s][0]
+   # a gdexms lock older than LOCK_STALE does not count as "locked"
+   assert 'and not (lockhost = %s and chktime < %s)' in ' '.join(check[0].split())
+   assert check[1][-2] == 'rda_config' and abs(check[1][-1] - (now - edit.LOCK_STALE)) <= 5
+   lock = [w for w in db.writes() if 'pid = %s' in w[0]][0]
+   assert lock[0].endswith('and (pid = 0 or pid = %s and lockhost = %s or lockhost = %s and chktime < %s)')
+   assert lock[1][-2] == 'rda_config'
+
+
+def test_stale_locks_swept_on_table_page_at_most_every_10_minutes(monkeypatch):
+   monkeypatch.setattr(edit, '_LAST_SWEEP', {})
+   _, db, _ = run('dsrqst_request', 'update_html', db=WriteDB())
+   sweeps = [w for w in db.writes() if w[0].startswith("update dssdb.dsrqst set lockhost = '', pid = 0 where pid > 0")]
+   assert sweeps == [("update dssdb.dsrqst set lockhost = '', pid = 0 where pid > 0 and lockhost = %s and locktime < %s",
+                      ['rda_config', sweeps[0][1][1]])]
+   _, db, _ = run('dsrqst_request', 'update_html', db=WriteDB())          # throttled
+   assert not [w for w in db.writes() if 'where pid > 0' in w[0]]
+   monkeypatch.setattr(edit, '_LAST_SWEEP', {})
+   _, db, _ = run('dsrqst_request', 'edit_row', '5', db=WriteDB(record={'rindex': 5}))   # only table pages sweep
+   assert not [w for w in db.writes() if 'where pid > 0' in w[0]]
+
+
+def test_refresh_lock_keeps_and_renews_the_lock():
+   session = {}
+   run('dscheck_check', 'edit_row', '7', db=WriteDB(record={'cindex': 7}), session=session)
+   pid = session['cindex-dschecklockInfo']['pid']
+   ret, db, session = run('dscheck_check', 'refresh_lock', db=WriteDB(), session=session)
+   assert db.writes() == [('update dssdb.dscheck set chktime = %s where cindex in (%s) and pid = %s and lockhost = %s',
+                           [db.writes()[0][1][0], '7', pid, 'rda_config'])]
+   assert session['cindex-dschecklockInfo']['id'] == '7' and not scripts(ret)
+
+
+def test_refresh_lock_reports_a_lost_lock():
+   session = {}
+   run('dscheck_check', 'edit_row', '7', db=WriteDB(record={'cindex': 7}), session=session)
+   ret, _, _ = run('dscheck_check', 'refresh_lock', db=WriteDB(rowcount=0), session=session)
+   assert any(s.startswith('disableEditPage(') and 'record lock was lost' in s for s in scripts(ret))

@@ -101,6 +101,8 @@ function set_edit_timeout()
       var stay = confirm("You have been in Edit mode for 50 minutes.\nClick OK to stay in edit mode for another hour, or Cancel to close the edit.");
       if(stay) {
          set_edit_timeout();
+         // tell the server too, so the record lock is not treated as stale (gdexms 1.0.4)
+         toAjaxTableEditor('refresh_lock', '');
       } else {
          clear_edit_timeout(1);
       }

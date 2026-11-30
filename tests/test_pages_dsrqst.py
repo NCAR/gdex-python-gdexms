@@ -73,7 +73,7 @@ class DB:
       self.log.append((sql, vals))
       s = ' '.join(sql.split())
       if s.startswith('update') and '= %s, pid = %s' in s:
-         return len(vals) - 5        # lock update: 3 set values + ids + 2 condition values
+         return len(vals) - 7        # lock update: 3 set values + ids + 4 condition values
       return 1
 
    def writes(self):
