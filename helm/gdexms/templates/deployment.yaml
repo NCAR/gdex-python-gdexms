@@ -50,6 +50,12 @@ spec:
             cpu: {{ .Values.webapp.container.limits.cpu }}
         ports:
         - containerPort: {{ .Values.webapp.container.port }}
+        # On shutdown, keep serving for a few seconds so the ingress stops routing to this
+        # pod before gunicorn exits; without it a rollout can return a 502 Bad Gateway
+        lifecycle:
+          preStop:
+            exec:
+              command: ["sleep", "5"]
         readinessProbe:
           httpGet:
             path: /healthz
