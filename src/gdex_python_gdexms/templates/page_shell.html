@@ -11,6 +11,7 @@
       <script type="text/javascript" src="js/lang/lang_vars-en.js"></script>
       <script type="text/javascript" src="js/validation.js"></script>
       <script type="text/javascript" src="js/ajax_table_editor.js"></script>
+      <script type="text/javascript" src="js/message_panel.js"></script>
       
       <!-- calendar files -->
       <link rel="stylesheet" type="text/css" media="all" href="js/jscalendar/skins/aqua/theme.css" title="win2k-cold-1" /> 
@@ -91,6 +92,7 @@
    <script type="text/javascript">
       trackHistory = false;
       var ajaxUrl = {{ ajax_url|tojson }};
+      var gdexmsVersion = {{ version|tojson }};
       toAjaxTableEditor('update_html','');
 
       (function() {

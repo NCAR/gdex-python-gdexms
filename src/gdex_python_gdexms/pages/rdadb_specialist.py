@@ -1,4 +1,4 @@
-"""DSS specialists (dssdb.dssgrp); port of rdadb_specialist.php."""
+"""GDEX specialists (dssdb.dssgrp); port of rdadb_specialist.php."""
 
 from ..editor.page import Page
 
@@ -20,7 +20,7 @@ class DssSpecialist(Page):
                      'description': 'Middle name initial', 'maxlen': 1},
          'stat_flag': {'display_text': 'Status', 'perms': 'ACEHMOSTVX',
                        'description': 'Employment Status', 'default': 'C', 'req': True, 'maxlen': 1,
-                       'select_array': {'C': 'Currently Active DSS Specialist', 'A': 'Active but not Not in DSS',
+                       'select_array': {'C': 'Currently Active GDEX Specialist', 'A': 'Active but Not in GDEX',
                                         'I': 'Inactive Specialist'}},
          'email_flag': {'display_text': 'Email<br>Flag', 'perms': 'ACEHMOSTVX',
                         'description': 'Send email notice for weekly data usage update',
@@ -40,7 +40,7 @@ class DssSpecialist(Page):
          'workstation': {'display_text': 'Laptop Name', 'perms': 'ACEHOSTVX',
                          'description': 'working laptop name', 'maxlen': 20},
       }
-      ed = self.make_editor('dssgrp', 'DSS Specialist Information', 'logname', 'ACEHMOSUVX', columns)
+      ed = self.make_editor('dssgrp', 'GDEX Specialist Information', 'logname', 'ACEHMOSUVX', columns)
       ed.set_config('tableInfo', 'cellpadding="2" width="1000" class="mateTable"')
       ed.set_config('orderByColumn', 'logname')
       ed.set_config('addRowTitle', 'Add A Specialist')

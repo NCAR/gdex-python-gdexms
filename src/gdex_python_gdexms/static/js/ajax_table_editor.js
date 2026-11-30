@@ -195,19 +195,28 @@ function toAjaxTableEditor(action,info)
       onSuccess: 
       function(transport) {
          if(transport.responseText.isJSON()) {
-            displayInfo(transport.responseText.evalJSON(true));
+            gdexmsCurrentAction = action;
+            try {
+               displayInfo(transport.responseText.evalJSON(true));
+            } finally {
+               gdexmsCurrentAction = '';
+            }
             if(trackHistory != null && trackHistory) {
                setTimeout("storeHistory();",100);
             }
          } else {
             var respText = transport.responseText.replace(/<br \/>/g, '\n');
             clear_all_times();
-            alert(mateErrRespText+'\n\n' + respText.replace(/<br>/g, '\n')); 
+            showMessagePanel('Error', respText.replace(/<br>/g, '\n'), action);
          }
          // Un-comment to view json returned from server
          // alert(transport.responseText);
       },
-      onFailure: function(){ alert(mateErrAjaxUrl); }
+      onFailure: function(transport){
+         clear_all_times();
+         showMessagePanel('Error', 'HTTP ' + transport.status + ' ' + (transport.statusText || '') + '\n\n' +
+                          (transport.responseText || mateErrAjaxUrl), action);
+      }
    });
 }
 
@@ -382,11 +391,7 @@ function disableEditPage(varPrefix,message) {
    if(updateButton) {
       updateButton.disabled=true;
    }
-   if(message) {
-      alert(message);
-   } else {
-      alert('Edit Page is Disabled!');
-   }
+   showMessagePanel('Record locked', message || 'Edit Page is Disabled!');
 }
 
 function updateMultRows(idArr,varPrefix) {

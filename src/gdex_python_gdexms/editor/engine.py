@@ -283,7 +283,8 @@ class TableEditor(EditMixin):
                           'value': '<br /><br />'.join(self.information)})
       if self.warnings:
          self.ret.append({'where': 'javascript',
-                          'value': "alert('" + '\\n'.join(js_str(w) for w in self.warnings) + "');"})
+                          'value': "showMessagePanel('Warning', '" + '\\n'.join(js_str(w) for w in self.warnings)
+                                   + "');"})
       return self.ret
 
    def handle_flow(self):
@@ -384,7 +385,7 @@ class TableEditor(EditMixin):
       self.ret.append({'where': 'javascript', 'value': 'hideRecordPane();'})
       self.ret.append({'layer_id': 'titleLayer', 'where': 'innerHTML', 'value': self.table_title})
       if param and isinstance(param, str):
-         self.ret.append({'where': 'javascript', 'value': "alert('" + js_str(param) + "');"})
+         self.ret.append({'where': 'javascript', 'value': "showMessagePanel('Message', '" + js_str(param) + "');"})
       self.ret.append({'where': 'javascript', 'value': "set_view_interval('update_html', '{}', {});".format(
          self.var_prefix, int(self.refresh_interval or 0))})
 
@@ -849,7 +850,9 @@ class TableEditor(EditMixin):
       row = self.db.query_one('select count(*) as num_results' + tail, self.where_vals)
       count = row['num_results'] if row else 0
       size_cols = [c for c, i in self.columns.items() if re.search(r'size|bytes', c, re.I) or 'data_precision' in i]
-      count_cols = [c for c in self.columns if re.search(r'count|num_|cnt', c, re.I)]
+      # count columns end in count/cnt (fcount, webcnt, ...); a bare substring match also
+      # caught text and id columns such as country and cntlid/updtcntl, whose sum() fails
+      count_cols = [c for c in self.columns if re.search(r'(count|cnt)$|^num_', c, re.I)]
       label = (lambda c: strip_tags(self.columns[c]['display_text']) if 'display_text' in self.columns[c]
                else c.replace('_', ' ').capitalize())
       td = '<tr><td style="padding:4px 12px 4px 4px;"><b>{}</b></td><td>{}</td></tr>'
