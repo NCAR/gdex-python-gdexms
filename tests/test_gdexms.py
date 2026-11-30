@@ -11,6 +11,16 @@ def test_healthz():
    resp = client.get("/healthz")
    assert resp.status_code == 200
    assert resp.get_json()["status"] == "ok"
+   import socket
+   from gdex_python_gdexms import __version__
+   assert resp.get_json()["pod"] == socket.gethostname() and resp.get_json()["version"] == __version__
+
+
+def test_menu_shows_version():
+   from gdex_python_gdexms import __version__
+   from gdex_python_gdexms.app import create_app
+   client = create_app({"TESTING": True, "SECRET_KEY": "t", "DEV_USER": "zji", "OIDC_CLIENT_ID": None}).test_client()
+   assert ("gdexms " + __version__).encode() in client.get("/").data
 
 
 def test_security_headers():

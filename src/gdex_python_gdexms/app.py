@@ -16,6 +16,7 @@ the ExternalSecret in the Helm chart (helm/gdexms):
 
 import os
 import secrets
+import socket
 from pathlib import Path
 
 from flask import Flask, Response, abort, jsonify, render_template, request, send_from_directory, session
@@ -86,8 +87,9 @@ def create_app(test_config=None):
 
    @app.get("/healthz")
    def healthz():
-      """Liveness/readiness probe for Kubernetes; touches no database."""
-      return {"status": "ok", "version": __version__}
+      """Liveness/readiness probe for Kubernetes; touches no database. 'pod' (the host
+      name, which is the pod name on CIRRUS) tells which replica answered."""
+      return {"status": "ok", "version": __version__, "pod": socket.gethostname()}
 
    @app.get('/<any(js, css, images):folder>/<path:filename>', endpoint='static_files')
    def static_files(folder, filename):
@@ -97,7 +99,7 @@ def create_app(test_config=None):
    def index():
       menu = [(group, [(text, page, page in PAGES) for text, page in items]) for group, items in MENU]
       return render_template('index.html', menu=menu, user=current_user(), name=session.get('name'),
-                             signed_in='user' in session)
+                             signed_in='user' in session, version=__version__)
 
    @app.route('/<page>.php', methods=['GET', 'POST'])
    def table_page(page):

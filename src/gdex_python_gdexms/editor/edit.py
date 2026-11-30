@@ -32,6 +32,13 @@ from .lang import LANG
 
 LOCK_HOST = 'rda_config'       # lock host name the daemons see on a record being edited
 UPDATE_ACTIONS = ('update_row', 'update_mult_rows')
+KEEP_LOCK_ACTIONS = UPDATE_ACTIONS + ('refresh_lock',)
+# A gdexms lock whose time is older than this is stale: its browser went away (crash, sleep,
+# lost network) without releasing it. Longer than the 60-minute edit-screen timeout, and the
+# "stay in edit mode" choice refreshes the lock time, so an open edit never goes stale.
+LOCK_STALE = 70 * 60
+SWEEP_EVERY = 10 * 60          # clear stale gdexms locks on a table at most this often
+_LAST_SWEEP = {}               # table -> time of the last stale-lock sweep (per process)
 
 
 def _str(val):
@@ -80,6 +87,9 @@ class EditMixin:
       elif action == 'release_lock':
          if self.lock_info and self.lock_info.get('id') is not None:
             self.clear_lock_info()
+      elif action == 'refresh_lock':
+         if self.lock_info is not None:
+            self.refresh_lock()
       elif action == 'show_hide_columns':
          self.show_hide_columns()
       elif action == 'show_column':
@@ -682,12 +692,45 @@ class EditMixin:
       """
       old = self.lock_info
       if old and old.get('id') is not None:
-         if getattr(self, 'request_action', '') in UPDATE_ACTIONS and old.get('table') == self.sc_and_table:
+         if getattr(self, 'request_action', '') in KEEP_LOCK_ACTIONS and old.get('table') == self.sc_and_table:
             return
          self.clear_lock_info()
       self.lock_info = {'pid': int(time.time()), 'table': self.sc_and_table, 'id': None,
                         'key': self.primary_col, 'host': valid_ident(host_field),
                         'time': valid_ident(time_field)}
+      if getattr(self, 'request_action', '') == 'update_html':
+         self.sweep_stale_locks()
+
+   def sweep_stale_locks(self):
+      """Release gdexms locks on this table left by browsers that went away, so the daemons
+      stop skipping those records. Only locks gdexms set (host rda_config) are touched."""
+      lock, now = self.lock_info, int(time.time())
+      if now - _LAST_SWEEP.get(lock['table'], 0) < SWEEP_EVERY:
+         return
+      _LAST_SWEEP[lock['table']] = now
+      sqlstr = "update {0} set {1} = '', pid = 0 where pid > 0 and {1} = %s and {2} < %s".format(
+         lock['table'], lock['host'], lock['time'])
+      vals = [LOCK_HOST, now - LOCK_STALE]
+      try:
+         count = self.db.execute(sqlstr, vals)
+      except Exception:            # best effort: never fail the table page over a sweep
+         return
+      if count:
+         self.log_change(sqlstr, vals, count)
+
+   def refresh_lock(self):
+      """Keep the lock of an edit screen the user chose to stay in (resets its stale clock)."""
+      lock = self.lock_info
+      ids = [_str(i) for i in _items(lock['id'])] if lock and lock.get('id') is not None else []
+      count = 0
+      if ids:
+         cond, vals = self.key_cond(ids, valid_ident(lock['key']))
+         sqlstr = 'update {0} set {1} = %s where {2} and pid = %s and {3} = %s'.format(
+            lock['table'], lock['time'], cond, lock['host'])
+         count = self.db.execute(sqlstr, [int(time.time())] + vals + [lock['pid'], LOCK_HOST])
+      if not ids or count != len(ids):
+         self.ret.append({'where': 'javascript', 'value': 'disableEditPage("{}", "{}");'.format(
+            self.var_prefix, _js(LANG['errLockLost']))})
 
    def clear_lock_info(self):
       lock = self.lock_info
@@ -706,8 +749,10 @@ class EditMixin:
       count, s = len(ids), 's' if isinstance(row_id, list) else ''
       key, host = lock['key'], lock['host']
       cond, vals = self.key_cond(ids, key)
-      locked = self.db.query_one('select {0}, {1}, pid from {2} where {3} and pid > 0 and {1} > %s limit 1'.format(
-         key, host, lock['table'], cond), vals + [' '])
+      stale = int(time.time()) - LOCK_STALE      # an older gdexms lock may be taken over
+      locked = self.db.query_one(('select {0}, {1}, pid from {2} where {3} and pid > 0 and {1} > %s'
+                                  ' and not ({1} = %s and {4} < %s) limit 1').format(
+         key, host, lock['table'], cond, lock['time']), vals + [' ', LOCK_HOST, stale])
       disp = self.columns.get(key, {}).get('display_text', key).replace('<br>', ' ')
       if locked:
          by = '{} {} is locked by {}({})!'.format(disp, _php(locked[key]), _php(locked[host]), _php(locked['pid']))
@@ -717,9 +762,11 @@ class EditMixin:
          else:
             self.warnings.append('Cannot delete {} record{}! {}'.format(count, s, by))
          return False
-      sqlstr = ('update {0} set {1} = %s, pid = %s, {2} = %s where {3} and (pid = 0 or pid = %s and {1} = %s)'
+      sqlstr = ('update {0} set {1} = %s, pid = %s, {2} = %s where {3}'
+                ' and (pid = 0 or pid = %s and {1} = %s or {1} = %s and {2} < %s)'
                 .format(lock['table'], host, lock['time'], cond))
-      ucount = self.db.execute(sqlstr, [LOCK_HOST, lock['pid'], int(time.time())] + vals + [lock['pid'], LOCK_HOST])
+      ucount = self.db.execute(sqlstr, [LOCK_HOST, lock['pid'], int(time.time())] + vals
+                               + [lock['pid'], LOCK_HOST, LOCK_HOST, stale])
       if ucount == count:
          lock['id'] = ids if isinstance(row_id, list) else ids[0]
          self.sset('lockInfo', dict(lock))
