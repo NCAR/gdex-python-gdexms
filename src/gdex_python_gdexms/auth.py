@@ -31,7 +31,9 @@ from flask import Response, redirect, request, session, url_for
 
 PUBLIC_ENDPOINTS = {'healthz', 'static_files', 'login', 'auth_callback', 'logout'}
 UCAR_DOMAIN = 'ucar.edu'
-LOGNAME_RE = re.compile(r'^[a-z][a-z0-9_-]{0,7}$')     # dssgrp.logname is varchar(8)
+# dssgrp.logname is varchar(20) in rdadb (rda-database's table file still says 8);
+# current lognames run up to 10 characters (e.g. caliepayne)
+LOGNAME_RE = re.compile(r'^[a-z][a-z0-9_-]{0,19}$')
 
 ENTRA_METADATA = 'https://login.microsoftonline.com/{}/v2.0/.well-known/openid-configuration'
 
