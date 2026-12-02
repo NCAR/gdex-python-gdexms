@@ -147,7 +147,9 @@ def test_sign_in_off_without_client_id():
 
 def test_helpers():
    assert logname_from_claims({'upn': 'Bozo@UCAR.edu'}, 'upn') == 'bozo'
-   for bad in ({}, {'upn': 'zji@ucar.edu.evil.com'}, {'upn': 'toolongname@ucar.edu'}, {'upn': "a'b@ucar.edu"}):
+   assert logname_from_claims({'upn': 'caliepayne@ucar.edu'}, 'upn') == 'caliepayne'     # 10 characters
+   assert logname_from_claims({'upn': 'a' * 20 + '@ucar.edu'}, 'upn') == 'a' * 20       # dssgrp.logname varchar(20)
+   for bad in ({}, {'upn': 'zji@ucar.edu.evil.com'}, {'upn': 'a' * 21 + '@ucar.edu'}, {'upn': "a'b@ucar.edu"}):
       with pytest.raises(SignInError):
          logname_from_claims(bad, 'upn')
    check_group({}, None)
