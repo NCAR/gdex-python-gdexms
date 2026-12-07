@@ -8,7 +8,7 @@ Repository: https://github.com/NCAR/gdex-python-gdexms
 - `Dockerfile` builds the image (gunicorn on port 8080, `/healthz` for probes).
 - `helm/gdexms` is the Helm chart (based on the CIRRUS `external-secret-helm` example):
   Deployment, Service, Ingress and an ExternalSecret that maps OpenBao values to env vars
-  (`FLASK_SECRET_KEY`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `PGDB01_DSSDBPASS`).
+  (`FLASK_SECRET_KEY`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `PGDB01_DSSDBPASS`, `GRAFANA_TOKEN`).
 - `.github/workflows/build-push-image.yml` builds and pushes `hub.k8s.ucar.edu/gdex/gdexms:<version>`
   when a GitHub release `v<version>` is published. To release: bump the version in
   `pyproject.toml` and `src/gdex_python_gdexms/__init__.py`, PR and merge to `main`, create
@@ -19,6 +19,10 @@ Repository: https://github.com/NCAR/gdex-python-gdexms
   to re-read the secrets and restart the pods. To renew the Entra client secret: GDEXMS app →
   Certificates & secrets → New client secret; put its Value in `oidc_client_secret`; bump
   `secretsVersion`; test a sign-in; delete the old secret in Entra.
+  To renew the Grafana token (`grafana_token`, read-only access to the gdexms logs in Loki):
+  https://grafana.k8s.ucar.edu/org/serviceaccounts → the gdexms service account → Add service
+  account token; put it in `grafana_token`; bump `secretsVersion`; delete the old token. GDEX
+  staff can do this themselves; a new service account needs a CIRRUS admin.
 - `.github/dependabot.yml` opens monthly PRs for the pinned GitHub Actions and the base image.
 - SecretStore `rda-ro`; app secrets in OpenBao `kv/gdex/gdexms`, database password in `kv/gdex/pgdb01`.
   FQDN `gdexms.k8s.ucar.edu` (a `gdex.ucar.edu` CNAME may follow).

@@ -34,7 +34,7 @@ webapp:
     OIDC_ALLOWED_GROUP: "5bbe939c-b1b3-4819-b66f-0ed98c06623d"   # gdexms-users group object ID (groups claim in ID token)
   # After changing a value in OpenBao, bump this to re-read the secrets and restart the pod
   # (no Argo CD actions needed; the ExternalSecret otherwise re-reads OpenBao hourly).
-  secretsVersion: 3
+  secretsVersion: 4
   secretStore: rda-ro                     # CIRRUS SecretStore for everything under kv/gdex (per Nick)
   # Each entry maps one OpenBao path/property to an env var in the container.
   # Paths are under kv/gdex. Existing secrets keep their paths (kv/gdex/pgdb01); the app's
@@ -53,3 +53,6 @@ webapp:
     - envVar: PGDB01_DSSDBPASS            # dssdb password; rda_python_common reads <NODE>_<KEY>
       path: gdex/pgdb01
       property: dssdbpass
+    - envVar: GRAFANA_TOKEN               # Grafana service-account token (Viewer) for reading gdexms logs from Loki;
+      path: gdex/gdexms                   #   GDEX staff create/rotate it in Grafana (Service accounts)
+      property: grafana_token
