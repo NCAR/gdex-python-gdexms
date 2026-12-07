@@ -46,3 +46,23 @@ Grafana account. Filters: time range (up to 30 days), Everything / Record change
 Web requests, changed by a login, and exact text (a table, record or dataset id). The stream
 selector is fixed (`LOKI_SELECTOR`, default `{namespace="rda", container="gdexms"}`); user text
 only goes into LogQL as an escaped string. See `src/gdex_python_gdexms/logs.py` for settings.
+
+## Sharing the sign-in with other apps on this host
+
+Apps on `gdexms.k8s.ucar.edu` under their own path (e.g. `/tools/metadata`, `/metrics`) can
+use the gdexms sign-in instead of their own, through a Traefik ForwardAuth middleware:
+
+1. In `helm/gdexms/values.yaml` set `forwardAuth.enabled: true` (creates Middleware
+   `gdexms-auth` in `rda`; needs CIRRUS to allow Traefik Middleware objects there).
+2. The app's Ingress (same host, its own path) adds the annotation
+   `traefik.ingress.kubernetes.io/router.middlewares: rda-gdexms-auth@kubernetescrd`.
+3. Traefik then calls gdexms `GET /auth/check` with each request's headers. A signed-in GDEX
+   specialist gets through with `X-Gdexms-User: <logname>` (Traefik replaces any such header
+   the browser sends); a page load from anyone else goes to sign in and back; other requests
+   get a 401.
+4. The app runs under its path prefix (Django `FORCE_SCRIPT_NAME`, Flask `SCRIPT_NAME`), takes
+   the user from `X-Gdexms-User` (Django: a `RemoteUserMiddleware` subclass with
+   `header = 'HTTP_X_GDEXMS_USER'`), and must be reachable only through the ingress, so
+   nobody can skip the check and set the header themselves.
+5. Trust: an app on this host also receives the browser's gdexms session cookie, so it
+   could act as the signed-in user in gdexms. Only host apps that GDEX maintains here.

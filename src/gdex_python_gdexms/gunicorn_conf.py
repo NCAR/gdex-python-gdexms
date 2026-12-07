@@ -2,7 +2,9 @@
 
 Kubernetes checks /healthz every 10-20 seconds on every pod; logging each check would add
 thousands of access-log lines a day. Successful health checks are left out of the access
-log; a failed one (any status other than 200) is still logged.
+log; a failed one (any status other than 200) is still logged. The same goes for
+/auth/check, which Traefik calls once per request to every app that shares the gdexms
+sign-in (those apps log the requests themselves).
 """
 
 import logging
@@ -14,11 +16,11 @@ accesslog = '-'
 
 
 class SkipHealthChecks(logging.Filter):
-   """Drop access-log lines of successful GET /healthz requests."""
+   """Drop access-log lines of successful GET /healthz and /auth/check requests."""
 
    def filter(self, record):
       msg = record.getMessage()
-      return not ('"GET /healthz ' in msg and '" 200 ' in msg)
+      return not (('"GET /healthz ' in msg or '"GET /auth/check ' in msg) and '" 200 ' in msg)
 
 
 def post_worker_init(worker):

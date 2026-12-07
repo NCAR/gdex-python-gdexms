@@ -1,6 +1,6 @@
 """gdex_python_gdexms: GDEX web application for GDEX specialists, deployed on CIRRUS."""
 
-__version__ = "1.0.7"
+__version__ = "1.0.8"
 
 __all__ = [
    "__version__",

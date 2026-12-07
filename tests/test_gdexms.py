@@ -46,3 +46,5 @@ def test_access_log_skips_successful_health_checks():
    assert not f.filter(line('GET /healthz HTTP/1.1', 200))
    assert f.filter(line('GET /healthz HTTP/1.1', 500))            # a failing check is still logged
    assert f.filter(line('GET /dsarch_webfile.php HTTP/1.1', 200))
+   assert not f.filter(line('GET /auth/check HTTP/1.1', 200))
+   assert f.filter(line('GET /auth/check HTTP/1.1', 302))          # a sign-out is still logged
