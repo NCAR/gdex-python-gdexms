@@ -137,7 +137,7 @@ def init_auth(app):
 
    app.current_user = current_user
 
-   def needs_sign_in(plain=None, next_path=None):
+   def needs_sign_in(plain=None, next_path=None, external=False):
       """Answer a request that has no signed-in user.
 
       Args:
@@ -145,6 +145,7 @@ def init_auth(app):
             sign in; by default for anything but a GET of a page (the editor's AJAX calls
             show plain-text answers in an alert).
          next_path (str | None): Where to go after signing in; default this request's path.
+         external (bool): Redirect to the full https://<host>/login URL, not a path.
       """
       if not enabled:
          return Response('Sign-in is not configured for gdexms.', status=401, mimetype='text/plain')
@@ -153,7 +154,7 @@ def init_auth(app):
       if plain:
          return Response('Your gdexms sign-in has expired. Reload the page to sign in again.',
                          status=401, mimetype='text/plain')
-      target = url_for('login', next=next_path or request.full_path.rstrip('?'))
+      target = url_for('login', next=next_path or request.full_path.rstrip('?'), _external=external)
       if request.headers.get('Sec-Fetch-Dest') == 'iframe':
          # table pages load in the menu's iframe, and Entra ID refuses to be framed
          return Response('<script>window.top.location.href = {!r};</script>'.format(url_for('login', next='/')),
@@ -205,19 +206,26 @@ def init_auth(app):
    def auth_check():
       """ForwardAuth answer for another app on this host (see the module docstring).
 
-      Traefik passes the original request in X-Forwarded-Method/-Uri and the browser's
-      own headers (Cookie, Accept, Sec-Fetch-Dest). A non-2xx answer goes back to the
+      Traefik passes the original request in X-Forwarded-Proto/-Host/-Method/-Uri and the
+      browser's own headers (Cookie, Accept, Sec-Fetch-*). A non-2xx answer goes back to the
       browser as is: a page load is sent to sign in and then back to the page; anything
-      else (a POST, an AJAX call) gets a plain 401.
+      else (a POST, a fetch/XHR call) gets a plain 401.
       """
       user = current_user()
       if user:
          resp = Response('', status=200, mimetype='text/plain')
          resp.headers['X-Gdexms-User'] = user
       else:
-         page_load = (request.headers.get('X-Forwarded-Method', 'GET') == 'GET'
-                      and 'text/html' in request.headers.get('Accept', ''))
-         resp = needs_sign_in(plain=not page_load, next_path=safe_next(request.headers.get('X-Forwarded-Uri')))
+         hdr = request.headers
+         if hdr.get('Sec-Fetch-Mode'):          # sent by current browsers
+            page_load = hdr['Sec-Fetch-Mode'] == 'navigate'
+         else:
+            page_load = 'text/html' in hdr.get('Accept', '') and not hdr.get('X-Requested-With')
+         page_load = page_load and hdr.get('X-Forwarded-Method', 'GET') == 'GET'
+         # absolute URL: Traefik resolves a relative Location against its own address for
+         # gdexms (the in-cluster service), which browsers cannot reach; ProxyFix makes the
+         # host the forwarded one, i.e. https://gdexms.k8s.ucar.edu
+         resp = needs_sign_in(plain=not page_load, next_path=safe_next(hdr.get('X-Forwarded-Uri')), external=True)
          if resp.status_code < 300:
             # Traefik lets the request through on ANY 2xx, so the iframe page that sends the
             # top window to sign in must go out as a 401 (the browser still runs its script)

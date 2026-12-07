@@ -162,8 +162,9 @@ def test_helpers():
 
 # ---- /auth/check: Traefik ForwardAuth for other apps on this host ----
 
-PAGE = {'X-Forwarded-Method': 'GET', 'X-Forwarded-Uri': '/tools/metadata/edit?ds=d627000',
-        'Accept': 'text/html,application/xhtml+xml'}
+PAGE = {'X-Forwarded-Proto': 'https', 'X-Forwarded-Host': 'gdexms.k8s.ucar.edu', 'X-Forwarded-Method': 'GET',
+        'X-Forwarded-Uri': '/tools/metadata/edit?ds=d627000', 'Accept': 'text/html,application/xhtml+xml'}
+LOGIN = 'https://gdexms.k8s.ucar.edu/login?next='
 
 
 def test_auth_check_signed_in_passes_user():
@@ -179,12 +180,16 @@ def test_auth_check_signed_out_page_goes_to_sign_in_and_back():
    app, _, _ = make_app({})
    r = app.test_client().get('/auth/check', headers=PAGE)
    assert r.status_code == 302 and 'X-Gdexms-User' not in r.headers
-   assert r.location == '/login?next=/tools/metadata/edit?ds%3Dd627000'
+   assert r.location == LOGIN + '/tools/metadata/edit?ds%3Dd627000'      # absolute: not Traefik's address
+   r = app.test_client().get('/auth/check', headers={**PAGE, 'Sec-Fetch-Mode': 'navigate'})
+   assert r.status_code == 302
 
 
 @pytest.mark.parametrize('headers', [
    {**PAGE, 'X-Forwarded-Method': 'POST'},                       # a form post
    {**PAGE, 'Accept': 'application/json'},                       # an AJAX call
+   {**PAGE, 'Sec-Fetch-Mode': 'cors'},                           # fetch() of an HTML fragment
+   {**PAGE, 'X-Requested-With': 'XMLHttpRequest'},               # older XHR, no Sec-Fetch-*
 ])
 def test_auth_check_signed_out_other_requests_get_401(headers):
    app, _, _ = make_app({})
@@ -199,7 +204,7 @@ def test_auth_check_never_2xx_without_user():
    assert r.status_code == 401 and b'window.top.location.href' in r.data
    # an off-site next is not followed
    r = app.test_client().get('/auth/check', headers={**PAGE, 'X-Forwarded-Uri': '//evil.com/x'})
-   assert r.status_code == 302 and r.location == '/login?next=/'
+   assert r.status_code == 302 and r.location == LOGIN + '/'
 
 
 def test_auth_check_ignores_user_header_from_browser():
