@@ -36,3 +36,13 @@ is set, membership in that Entra group or app role. Sign-in is on when `OIDC_CLI
 For local development without sign-in, leave `OIDC_CLIENT_ID` unset and run:
 
     GDEXMS_DEV_USER=<logname> flask --app gdex_python_gdexms.app:create_app run --port 5050
+
+## Logs page
+
+`/logs` (TOOLS → gdexms Logs in the menu) searches gdexms's own stdout/stderr in CIRRUS Loki
+(kept 45 days) through the Grafana data source proxy, using `GRAFANA_TOKEN`; staff need no
+Grafana account. Filters: time range (up to 30 days), Everything / Record changes (the
+`gdexms <login>: <sql> [values] (n row(s))` lines) / Errors (stderr, minus gunicorn `[INFO]`) /
+Web requests, changed by a login, and exact text (a table, record or dataset id). The stream
+selector is fixed (`LOKI_SELECTOR`, default `{namespace="rda", container="gdexms"}`); user text
+only goes into LogQL as an escaped string. See `src/gdex_python_gdexms/logs.py` for settings.
