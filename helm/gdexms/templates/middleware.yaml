@@ -1,0 +1,19 @@
+{{- if .Values.forwardAuth.enabled }}
+# Traefik ForwardAuth: other apps on this host (e.g. /tools/<name>, /metrics) share the
+# gdexms sign-in by adding to their Ingress
+#   traefik.ingress.kubernetes.io/router.middlewares: {{ .Release.Namespace }}-{{ .Values.webapp.name }}-auth@kubernetescrd
+# Traefik then asks gdexms /auth/check about every request (with the browser's cookie) and
+# passes X-Gdexms-User: <logname> to the app, replacing any the browser sent.
+apiVersion: {{ .Values.forwardAuth.apiVersion }}
+kind: Middleware
+metadata:
+  name: {{ .Values.webapp.name }}-auth
+  namespace: {{ .Release.Namespace }}
+  labels:
+    group: {{ .Values.webapp.group }}
+spec:
+  forwardAuth:
+    address: http://{{ .Values.webapp.name }}.{{ .Release.Namespace }}.svc.cluster.local:{{ .Values.webapp.container.port }}/auth/check
+    authResponseHeaders:
+      - X-Gdexms-User
+{{- end }}

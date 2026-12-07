@@ -20,6 +20,12 @@ Settings (environment variables; on CIRRUS filled from OpenBao by the ExternalSe
    OIDC_USERNAME_CLAIM    ID token claim holding <logname>@ucar.edu (default preferred_username)
    OIDC_ALLOWED_GROUP     group object ID or app role name required to sign in (optional)
    OIDC_REDIRECT_URI      callback URL, when it can't be derived from the request
+
+Other apps on the same host (e.g. /tools/<name>, /metrics) share this sign-in through
+GET /auth/check, the target of a Traefik ForwardAuth middleware: Traefik sends it each
+request's headers (with the gdexms session cookie) before passing the request on. A
+signed-in specialist gets 200 and X-Gdexms-User: <logname>, which Traefik copies onto
+the request (replacing any the browser sent); anyone else is sent to sign in.
 """
 
 import os
@@ -29,7 +35,7 @@ from urllib.parse import urlsplit
 
 from flask import Response, redirect, request, session, url_for
 
-PUBLIC_ENDPOINTS = {'healthz', 'static_files', 'login', 'auth_callback', 'logout'}
+PUBLIC_ENDPOINTS = {'healthz', 'static_files', 'login', 'auth_callback', 'logout', 'auth_check'}
 UCAR_DOMAIN = 'ucar.edu'
 # dssgrp.logname is varchar(20) in rdadb (rda-database's table file still says 8);
 # current lognames run up to 10 characters (e.g. caliepayne)
@@ -131,15 +137,23 @@ def init_auth(app):
 
    app.current_user = current_user
 
-   def needs_sign_in():
-      """Answer a request that has no signed-in user."""
+   def needs_sign_in(plain=None, next_path=None):
+      """Answer a request that has no signed-in user.
+
+      Args:
+         plain (bool | None): Answer 401 in plain text instead of sending the browser to
+            sign in; by default for anything but a GET of a page (the editor's AJAX calls
+            show plain-text answers in an alert).
+         next_path (str | None): Where to go after signing in; default this request's path.
+      """
       if not enabled:
          return Response('Sign-in is not configured for gdexms.', status=401, mimetype='text/plain')
-      if request.method != 'GET' or 'export' in request.args:
-         # the editor's AJAX calls show plain-text answers in an alert
+      if plain is None:
+         plain = request.method != 'GET' or 'export' in request.args
+      if plain:
          return Response('Your gdexms sign-in has expired. Reload the page to sign in again.',
                          status=401, mimetype='text/plain')
-      target = url_for('login', next=request.full_path.rstrip('?'))
+      target = url_for('login', next=next_path or request.full_path.rstrip('?'))
       if request.headers.get('Sec-Fetch-Dest') == 'iframe':
          # table pages load in the menu's iframe, and Entra ID refuses to be framed
          return Response('<script>window.top.location.href = {!r};</script>'.format(url_for('login', next='/')),
@@ -186,6 +200,30 @@ def init_auth(app):
       session['user'] = logname
       session['name'] = ' '.join(x for x in (rec.get('fstname'), rec.get('lstname')) if x)
       return redirect(next_url)
+
+   @app.get('/auth/check')
+   def auth_check():
+      """ForwardAuth answer for another app on this host (see the module docstring).
+
+      Traefik passes the original request in X-Forwarded-Method/-Uri and the browser's
+      own headers (Cookie, Accept, Sec-Fetch-Dest). A non-2xx answer goes back to the
+      browser as is: a page load is sent to sign in and then back to the page; anything
+      else (a POST, an AJAX call) gets a plain 401.
+      """
+      user = current_user()
+      if user:
+         resp = Response('', status=200, mimetype='text/plain')
+         resp.headers['X-Gdexms-User'] = user
+      else:
+         page_load = (request.headers.get('X-Forwarded-Method', 'GET') == 'GET'
+                      and 'text/html' in request.headers.get('Accept', ''))
+         resp = needs_sign_in(plain=not page_load, next_path=safe_next(request.headers.get('X-Forwarded-Uri')))
+         if resp.status_code < 300:
+            # Traefik lets the request through on ANY 2xx, so the iframe page that sends the
+            # top window to sign in must go out as a 401 (the browser still runs its script)
+            resp.status_code = 401
+      resp.headers['Cache-Control'] = 'no-store'
+      return resp
 
    @app.get('/logout')
    def logout():

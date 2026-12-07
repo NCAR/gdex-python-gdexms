@@ -56,3 +56,10 @@ webapp:
     - envVar: GRAFANA_TOKEN               # Grafana service-account token (Viewer) for reading gdexms logs from Loki;
       path: gdex/gdexms                   #   GDEX staff create/rotate it in Grafana (Service accounts)
       property: grafana_token
+
+# Traefik ForwardAuth middleware (templates/middleware.yaml) that lets other apps on this
+# host share the gdexms sign-in through /auth/check. Off until CIRRUS confirms we may create
+# Traefik Middleware objects in the rda namespace (Argo CD fails the sync otherwise).
+forwardAuth:
+  enabled: false
+  apiVersion: traefik.io/v1alpha1         # traefik.containo.us/v1alpha1 on Traefik v2

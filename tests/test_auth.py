@@ -158,3 +158,51 @@ def test_helpers():
    assert safe_next('/dsarch_webfile.php?x=1') == '/dsarch_webfile.php?x=1'
    for bad in (None, '', 'https://evil.com/', '//evil.com/x', '/\\evil.com', 'javascript:alert(1)'):
       assert safe_next(bad) == '/'
+
+
+# ---- /auth/check: Traefik ForwardAuth for other apps on this host ----
+
+PAGE = {'X-Forwarded-Method': 'GET', 'X-Forwarded-Uri': '/tools/metadata/edit?ds=d627000',
+        'Accept': 'text/html,application/xhtml+xml'}
+
+
+def test_auth_check_signed_in_passes_user():
+   app, _, _ = make_app({'preferred_username': 'zji@ucar.edu'})
+   c = app.test_client()
+   sign_in(c)
+   r = c.get('/auth/check', headers=PAGE)
+   assert r.status_code == 200 and r.headers['X-Gdexms-User'] == 'zji'
+   assert r.headers['Cache-Control'] == 'no-store'
+
+
+def test_auth_check_signed_out_page_goes_to_sign_in_and_back():
+   app, _, _ = make_app({})
+   r = app.test_client().get('/auth/check', headers=PAGE)
+   assert r.status_code == 302 and 'X-Gdexms-User' not in r.headers
+   assert r.location == '/login?next=/tools/metadata/edit?ds%3Dd627000'
+
+
+@pytest.mark.parametrize('headers', [
+   {**PAGE, 'X-Forwarded-Method': 'POST'},                       # a form post
+   {**PAGE, 'Accept': 'application/json'},                       # an AJAX call
+])
+def test_auth_check_signed_out_other_requests_get_401(headers):
+   app, _, _ = make_app({})
+   r = app.test_client().get('/auth/check', headers=headers)
+   assert r.status_code == 401 and 'X-Gdexms-User' not in r.headers
+
+
+def test_auth_check_never_2xx_without_user():
+   # Traefik passes the request on for ANY 2xx: the iframe sign-in page must be a 401
+   app, _, _ = make_app({})
+   r = app.test_client().get('/auth/check', headers={**PAGE, 'Sec-Fetch-Dest': 'iframe'})
+   assert r.status_code == 401 and b'window.top.location.href' in r.data
+   # an off-site next is not followed
+   r = app.test_client().get('/auth/check', headers={**PAGE, 'X-Forwarded-Uri': '//evil.com/x'})
+   assert r.status_code == 302 and r.location == '/login?next=/'
+
+
+def test_auth_check_ignores_user_header_from_browser():
+   app, _, _ = make_app({})
+   r = app.test_client().get('/auth/check', headers={**PAGE, 'X-Gdexms-User': 'zji'})
+   assert r.status_code == 302 and 'X-Gdexms-User' not in r.headers
