@@ -10,6 +10,7 @@ the ExternalSecret in the Helm chart (helm/gdexms):
    FLASK_SECRET_KEY     signs the session cookie; must be the same on all replicas
    OIDC_*               Entra ID sign-in (see auth.py); sign-in is on when OIDC_CLIENT_ID is set
    PGDB01_DSSDBPASS     dssdb password, read by rda_python_common itself
+   GRAFANA_TOKEN        Grafana service-account token for the Logs page (see logs.py)
    GDEXMS_DEV_USER      local development only, and only while OIDC_CLIENT_ID is unset:
                         act as this UCAR login without signing in
 """
@@ -26,6 +27,7 @@ from . import __version__
 from .auth import init_auth, oidc_settings
 from .editor.db import EditorDBError, get_db
 from .editor.engine import EditorError, decode_request
+from .logs import init_logs
 from .pages import PAGES
 
 STATIC = Path(__file__).parent / 'static'
@@ -73,6 +75,7 @@ def create_app(test_config=None):
    # callback URL is https://<fqdn>/auth/callback
    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
    current_user = init_auth(app)
+   init_logs(app)
 
    @app.after_request
    def security_headers(response):

@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html>
+<head>
+   <meta http-equiv="Content-type" content="text/html;charset=UTF-8" />
+   <title>GDEXMS Logs</title>
+   <style type="text/css">
+      body { font-family: Arial, Helvetica, sans-serif; font-size: 13px; color: #011837; margin: 8px 12px; }
+      h2 { margin: 4px 0 8px 0; font-size: 16px; }
+      form { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: end; margin-bottom: 8px; }
+      label { display: flex; flex-direction: column; font-weight: bold; gap: 2px; }
+      input, select, button { font-size: 13px; }
+      .note { color: #6b7a90; margin: 4px 0; }
+      .error { background: #fdecea; border: 1px solid #e0a39c; color: #7a1d14; padding: 6px 8px; margin: 6px 0; }
+      table { border-collapse: collapse; width: 100%; }
+      th { background: #dde5f0; text-align: left; position: sticky; top: 0; }
+      th, td { border: 1px solid #c8d2e0; padding: 2px 6px; vertical-align: top; }
+      td.time, td.pod { white-space: nowrap; font-family: monospace; }
+      td.line { font-family: monospace; white-space: pre-wrap; word-break: break-all; }
+      tr.stderr td.line { color: #7a1d14; }
+      code { background: #eef2f7; padding: 0 3px; }
+   </style>
+</head>
+<body>
+   <h2>gdexms logs</h2>
+   <form method="get" action="logs">
+      <label>Time range
+         <select name="range">
+         {% for value, label, _ in ranges %}<option value="{{ value }}"{% if form.range == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
+         </select>
+      </label>
+      <label>Show
+         <select name="kind">
+         {% for value, label, _ in kinds %}<option value="{{ value }}"{% if form.kind == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
+         </select>
+      </label>
+      <label>Changed by (login)
+         <input type="text" name="person" value="{{ form.person }}" size="12" maxlength="20" placeholder="zji" />
+      </label>
+      <label>Containing
+         <input type="text" name="text" value="{{ form.text }}" size="30" maxlength="200" placeholder="dssdb.dscheck" />
+      </label>
+      <label>Lines
+         <select name="limit">
+         {% for n in limits %}<option value="{{ n }}"{% if form.limit == n|string %} selected{% endif %}>{{ n }}</option>{% endfor %}
+         </select>
+      </label>
+      <button type="submit">Search</button>
+   </form>
+   <div class="note">Newest first, times in Mountain Time. Logs are kept 45 days. "Containing" matches exact text, case sensitive
+      (a table name, a record id, a dataset id).{% if query %} LogQL: <code>{{ query }}</code>{% endif %}</div>
+   {% if error %}
+   <div class="error">{{ error }}</div>
+   {% elif rows %}
+   <div class="note">{{ rows|length }} line(s){% if rows|length == form.limit|int %}; there may be more, so narrow the search or raise the number of lines{% endif %}.</div>
+   <table>
+      <tr><th>Time</th><th>Pod</th><th>Line</th></tr>
+      {% for r in rows %}
+      <tr class="{{ r.stream }}"><td class="time">{{ r.time }}</td><td class="pod" title="{{ r.pod }}">{{ r.pod[-5:] }}</td><td class="line">{{ r.line }}</td></tr>
+      {% endfor %}
+   </table>
+   {% else %}
+   <div class="note">No log lines match.</div>
+   {% endif %}
+</body>
+</html>
