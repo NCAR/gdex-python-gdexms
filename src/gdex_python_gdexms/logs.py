@@ -67,7 +67,7 @@ def build_query(selector, kind='all', person='', text=''):
    Args:
       selector (str): Fixed stream selector, e.g. {namespace="rda", container="gdexms"}.
       kind (str): One of the KINDS values.
-      person (str): A UCAR login; keeps only changes made by that person.
+      person (str): A UCAR login; keeps only change lines made by that person.
       text (str): Keeps only lines containing this text (case sensitive).
 
    Raises:
@@ -80,7 +80,8 @@ def build_query(selector, kind='all', person='', text=''):
    if person:
       if not LOGNAME_RE.match(person):
          raise ValueError('{!r} is not a UCAR login.'.format(person))
-      parts.append('|= ' + logql_string('gdexms {}: '.format(person)))
+      # anchored: record values in another person's change line may contain "gdexms <login>: "
+      parts.append('|~ `^gdexms {}: `'.format(person))     # safe: LOGNAME_RE allows no regex syntax
    if text:
       if '\n' in text or '\r' in text:
          raise ValueError('Search text must be on one line.')
@@ -149,11 +150,11 @@ def init_logs(app):
          'range': request.args.get('range', '24h'),
          'kind': request.args.get('kind', 'all'),
          'person': request.args.get('person', '').strip().lower(),
-         'text': request.args.get('text', '').strip(),
+         'text': request.args.get('text', ''),            # exact text: not trimmed
          'limit': request.args.get('limit', '100'),
       }
       seconds = dict((v, s) for v, _, s in RANGES).get(form['range'])
-      limit = int(form['limit']) if form['limit'].isdigit() and int(form['limit']) in LIMITS else None
+      limit = dict((str(n), n) for n in LIMITS).get(form['limit'])
       rows, error, query = [], None, ''
       try:
          if seconds is None or limit is None:

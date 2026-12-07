@@ -28,7 +28,7 @@ def make_client(fetch=None, token='tok'):
 def test_build_query():
    assert build_query(SEL) == SEL
    assert build_query(SEL, 'changes') == SEL + ' |~ `^gdexms [a-z0-9_-]+: `'
-   assert build_query(SEL, 'all', 'zji', 'dssdb.dscheck') == SEL + ' |= "gdexms zji: " |= "dssdb.dscheck"'
+   assert build_query(SEL, 'all', 'zji', 'dssdb.dscheck') == SEL + ' |~ `^gdexms zji: ` |= "dssdb.dscheck"'
    assert build_query(SEL, 'errors').startswith(SEL + ' | stream=`stderr` !~ `') and build_query(SEL, 'requests').endswith('\\[`')
    # user text cannot break out of its string
    assert logql_string('a"b\\c') == '"a\\"b\\\\c"'
@@ -58,7 +58,7 @@ def test_logs_page_queries_loki():
    assert url == 'https://grafana.k8s.ucar.edu/api/datasources/proxy/uid/loki-rda/loki/api/v1/query_range'
    assert tok == 'tok' and params['limit'] == 500 and params['direction'] == 'backward'
    assert params['end'] - params['start'] == 7 * 86400 * 10 ** 9
-   assert params['query'] == SEL + ' |~ `^gdexms [a-z0-9_-]+: ` |= "gdexms zji: " |= "dscheck"'
+   assert params['query'] == SEL + ' |~ `^gdexms [a-z0-9_-]+: ` |~ `^gdexms zji: ` |= "dscheck"'
 
 
 def test_logs_page_defaults_and_bad_input():
@@ -66,10 +66,12 @@ def test_logs_page_defaults_and_bad_input():
    r = c.get('/logs')
    assert r.status_code == 200 and b'No log lines match' in r.data
    assert calls[0][2]['limit'] == 100 and calls[0][2]['end'] - calls[0][2]['start'] == 86400 * 10 ** 9
-   for qs in ('range=99d', 'limit=7', 'limit=abc', 'kind=raw', 'person=a%27b'):
+   for qs in ('range=99d', 'limit=7', 'limit=abc', 'limit=%C2%B2', 'kind=raw', 'person=a%27b'):
       r = c.get('/logs?' + qs)
       assert r.status_code == 200 and b'class="error"' in r.data
    assert len(calls) == 1                     # bad input never reaches Loki
+   c.get('/logs?text=+dscheck+')
+   assert calls[-1][2]['query'].endswith('|= " dscheck "')      # exact text keeps its spaces
 
 
 def test_logs_page_errors():
