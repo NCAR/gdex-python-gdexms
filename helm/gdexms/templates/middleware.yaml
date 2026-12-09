@@ -13,7 +13,7 @@ metadata:
     group: {{ .Values.webapp.group }}
 spec:
   forwardAuth:
-    address: http://{{ .Values.webapp.name }}.{{ .Release.Namespace }}.svc.cluster.local:{{ .Values.webapp.container.port }}/auth/check
+    address: http://{{ .Values.webapp.name }}.{{ .Release.Namespace }}.svc.{{ .Values.forwardAuth.clusterDomain }}:{{ .Values.webapp.container.port }}/auth/check
     authResponseHeaders:
       - X-Gdexms-User
 {{- end }}

@@ -64,6 +64,10 @@ webapp:
 forwardAuth:
   enabled: true
   apiVersion: traefik.io/v1alpha1         # Traefik v3
+  # the Kubernetes cluster domain in the in-cluster Service address Traefik calls
+  # (http://gdexms.rda.svc.<clusterDomain>:8080/auth/check); CIRRUS nwc1 is nwc1.local, not
+  # the usual cluster.local (Nick, 2026-12-09: cluster.local gave Traefik a 500)
+  clusterDomain: nwc1.local
   # gdexms's own /tools/whoami, routed through the middleware like a /tools/<name> app, to
   # check the shared sign-in end to end; empty to leave it out
   testPath: /tools/whoami
