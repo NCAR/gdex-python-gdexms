@@ -69,6 +69,13 @@ def test_access_log_masks_sign_in_code():
    rec = line('GET /logs?range=1h HTTP/1.1', 'range=1h')           # other requests untouched
    f.filter(rec)
    assert '"GET /logs?range=1h HTTP/1.1"' in rec.getMessage()
+   # the request after a failed sign-in carries the callback URL as its Referer
+   rec = line('GET /login HTTP/1.1', '')
+   rec.args['f'] = 'https://gdexms.k8s.ucar.edu/auth/callback?code=1.ARcAsecret&state=xyz'
+   f.filter(rec)
+   msg = rec.getMessage()
+   assert 'secret' not in msg and '"https://gdexms.k8s.ucar.edu/auth/callback?<masked>"' in msg
+   assert '"GET /login HTTP/1.1"' in msg and msg.endswith('q=')
    # a plain-string record (not gunicorn's atoms) is masked too
    rec = logging.LogRecord('x', logging.INFO, '', 0, '"GET /auth/callback?code=abc HTTP/1.1" 302', None, None)
    f.filter(rec)

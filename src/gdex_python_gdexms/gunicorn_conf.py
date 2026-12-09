@@ -36,11 +36,14 @@ class MaskSignInCode(logging.Filter):
    def filter(self, record):
       args = record.args
       if isinstance(args, dict):
-         # gunicorn logs access_log_format % atoms: 'r' is the request line, 'q' the query
-         if '/auth/callback?' in str(args.get('r', '')):
-            args['r'] = CALLBACK_RE.sub(r'\1<masked>', args['r'])
-            if 'q' in args:
-               args['q'] = '<masked>'
+         # gunicorn logs access_log_format % atoms: 'r' is the request line, 'q' its query,
+         # 'f' the Referer; a callback URL can be in any of them (e.g. the Referer of the
+         # request after a failed sign-in's 403 page), so mask it wherever it shows up
+         if '/auth/callback?' in str(args.get('r', '')) and 'q' in args:
+            args['q'] = '<masked>'
+         for key, value in list(args.items()):
+            if isinstance(value, str) and '/auth/callback?' in value:
+               args[key] = CALLBACK_RE.sub(r'\1<masked>', value)
       else:
          msg = record.getMessage()
          if '/auth/callback?' in msg:
