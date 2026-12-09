@@ -33,9 +33,10 @@ import re
 from datetime import timedelta
 from urllib.parse import urlsplit
 
-from flask import Response, redirect, request, session, url_for
+from flask import Response, jsonify, redirect, request, session, url_for
 
-PUBLIC_ENDPOINTS = {'healthz', 'static_files', 'login', 'auth_callback', 'logout', 'auth_check'}
+# whoami is public in gdexms itself: it only reports what the gdexms-auth middleware passed
+PUBLIC_ENDPOINTS = {'healthz', 'static_files', 'login', 'auth_callback', 'logout', 'auth_check', 'whoami'}
 UCAR_DOMAIN = 'ucar.edu'
 # dssgrp.logname is varchar(20) in rdadb (rda-database's table file still says 8);
 # current lognames run up to 10 characters (e.g. caliepayne)
@@ -230,6 +231,22 @@ def init_auth(app):
             # Traefik lets the request through on ANY 2xx, so the iframe page that sends the
             # top window to sign in must go out as a 401 (the browser still runs its script)
             resp.status_code = 401
+      resp.headers['Cache-Control'] = 'no-store'
+      return resp
+
+   @app.get('/tools/whoami')
+   def whoami():
+      """Diagnostic for the shared sign-in: what an app behind the gdexms-auth middleware sees.
+
+      The chart routes /tools/whoami through the middleware (forwardAuth.testPath), the way
+      /tools/<name> apps will be, so X-Gdexms-User here is the header Traefik set from
+      /auth/check. Reached any other way (e.g. inside the cluster) the header proves
+      nothing, so the page only reports; it grants nothing.
+      """
+      import socket
+      resp = jsonify({'x_gdexms_user': request.headers.get('X-Gdexms-User'),
+                      'session_user': session.get('user'),
+                      'pod': socket.gethostname()})
       resp.headers['Cache-Control'] = 'no-store'
       return resp
 

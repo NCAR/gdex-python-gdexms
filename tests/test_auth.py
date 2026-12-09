@@ -211,3 +211,14 @@ def test_auth_check_ignores_user_header_from_browser():
    app, _, _ = make_app({})
    r = app.test_client().get('/auth/check', headers={**PAGE, 'X-Gdexms-User': 'zji'})
    assert r.status_code == 302 and 'X-Gdexms-User' not in r.headers
+
+
+def test_whoami_reports_the_middleware_header():
+   app, _, _ = make_app({'preferred_username': 'zji@ucar.edu'})
+   c = app.test_client()
+   r = c.get('/tools/whoami')                 # public in gdexms: no redirect to sign in
+   assert r.status_code == 200 and r.get_json()['x_gdexms_user'] is None
+   assert r.get_json()['session_user'] is None and r.headers['Cache-Control'] == 'no-store'
+   sign_in(c)
+   r = c.get('/tools/whoami', headers={'X-Gdexms-User': 'zji'})
+   assert r.get_json()['x_gdexms_user'] == 'zji' and r.get_json()['session_user'] == 'zji'

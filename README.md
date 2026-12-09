@@ -52,8 +52,10 @@ only goes into LogQL as an escaped string. See `src/gdex_python_gdexms/logs.py` 
 Apps on `gdexms.k8s.ucar.edu` under their own path (e.g. `/tools/metadata`, `/metrics`) can
 use the gdexms sign-in instead of their own, through a Traefik ForwardAuth middleware:
 
-1. In `helm/gdexms/values.yaml` set `forwardAuth.enabled: true` (creates Middleware
-   `gdexms-auth` in `rda`; needs CIRRUS to allow Traefik Middleware objects there).
+1. `forwardAuth.enabled: true` in `helm/gdexms/values.yaml` creates the Middleware
+   `gdexms-auth` in `rda` (on since 1.0.9; CIRRUS confirmed: Traefik v3, `traefik.io/v1alpha1`).
+   `forwardAuth.testPath` (`/tools/whoami`) routes gdexms's own diagnostic page through it:
+   signed in, it shows the `X-Gdexms-User` Traefik passed; signed out, it sends you to sign in.
 2. The app's Ingress (same host, its own path) adds the annotation
    `traefik.ingress.kubernetes.io/router.middlewares: rda-gdexms-auth@kubernetescrd`.
 3. Traefik then calls gdexms `GET /auth/check` with each request's headers. A signed-in GDEX
