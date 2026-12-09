@@ -17,3 +17,34 @@ spec:
     authResponseHeaders:
       - X-Gdexms-User
 {{- end }}
+{{- if and .Values.forwardAuth.enabled .Values.forwardAuth.testPath }}
+---
+# gdexms's own diagnostic path, sent through the middleware the way a /tools/<name> app's
+# Ingress would be (Traefik picks this longer path over the main Ingress's /)
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ .Values.webapp.name }}-whoami
+  namespace: {{ .Release.Namespace }}
+  labels:
+    group: {{ .Values.webapp.group }}
+  annotations:
+    traefik.ingress.kubernetes.io/router.middlewares: {{ .Release.Namespace }}-{{ .Values.webapp.name }}-auth@kubernetescrd
+spec:
+  ingressClassName: traefik-{{ .Values.webapp.ingress.visibility }}
+  tls:
+    - hosts:
+        - {{ .Values.webapp.tls.fqdn }}
+      secretName: {{ .Values.webapp.tls.secretName }}     # the main Ingress's cert (cert-manager runs there)
+  rules:
+  - host: {{ .Values.webapp.tls.fqdn }}
+    http:
+      paths:
+      - path: {{ .Values.forwardAuth.testPath }}
+        pathType: Prefix
+        backend:
+          service:
+            name: {{ .Values.webapp.name }}
+            port:
+              number: {{ .Values.webapp.container.port }}
+{{- end }}
