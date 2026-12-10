@@ -1,0 +1,187 @@
+"""GDEX Staff Dashboard: the page at / of gdexms.
+
+Read-only summaries for a specialist: their data requests (a port of the status text of
+rda-utility-programs php/ckrqst.php, without its status-change links, which stay in the
+editor) and their dscheck jobs, plus links to the GDEX staff tools.
+"""
+
+import datetime
+
+from flask import render_template, request, session
+
+from . import __version__
+from .editor.db import EditorDBError
+
+# request status names, from rda-shared-libraries php/PgRqst.inc request_status()
+RSTATUS = {
+   'C': "Process", 'E': "Error", 'F': "Offline", 'H': "Hold", 'I': "Interrupt",
+   'N': "Not Online", 'O': "Online", 'P': "Purge", 'Q': "Queue", 'R': "Request",
+   'U': "Unknown", 'W': "Wait",
+}
+# request types, from PgRqst.inc request_type()
+RTYPE = {
+   'M': "Delayed Mode Data", 'S': "Subset Data", 'F': "Format-Conversion Data",
+   'A': "Archive-Format Conversion", 'C': "Customized Data", 'D': "CDP Link",
+   'Q': "Database Query", 'R': "Realtime Data", 'T': "Subset/Format-Conversion Data",
+   'P': "Plot Chart",
+}
+# dscheck status names, from rda-python-dscheck pg_check.dscheck_status()
+CSTATUS = {
+   'C': "Created", 'D': "Done", 'E': "Exit", 'F': "Finished", 'H': "Held",
+   'I': "Interrupted", 'P': "Pending", 'Q': "Queueing", 'R': "Run", 'S': "Suspended",
+}
+OLD_ERROR_DAYS = 30
+ERRMSG_LEN = 200
+
+REQUEST_SQL = """SELECT rindex, rqstid, rqsttype, dsid, email, specialist, date_rqst, time_rqst,
+ size_request, fcount, pcount, status, pid, lockhost, hostname, location, date_purge, time_purge
+ FROM dsrqst{} ORDER BY rindex"""
+# dsrqst jobs of whole requests; otype 'P' jobs build a partition, and their oindex is a
+# partition index, not a request index
+RQSTCHECK_SQL = """SELECT oindex, runhost, pid, lockhost, bid, stttime FROM dscheck
+ WHERE command = 'dsrqst' AND (otype IS NULL OR otype <> 'P') AND oindex = ANY(%s)"""
+BUILT_SQL = """SELECT rindex, count(*) AS cnt, sum(size) AS ts FROM wfrqst
+ WHERE rindex = ANY(%s) AND status = 'O' GROUP BY rindex"""
+CHECK_SQL = """SELECT cindex, command, dsid, action, status, specialist, date, time,
+ lockhost, pid, runhost, bid, errmsg FROM dscheck{} ORDER BY cindex"""
+
+
+def status_name(rstat, pid=0, offline=False):
+   """PgRqst.inc request_status(): Queue with a process is 'Process', Online elsewhere is 'Offline'."""
+   if not rstat: rstat = 'U'
+   elif rstat == 'Q' and pid: rstat = 'C'
+   elif rstat == 'O' and offline: rstat = 'F'
+   elif rstat not in RSTATUS: rstat = 'U'
+   return RSTATUS[rstat]
+
+
+def built_percent(rq, ck, built):
+   """ckrqst.php complete_percentage(): -1 while the dscheck job has not started,
+   else the share of files (or of the size) built so far, capped at 99 for files."""
+   if ck and not ck.get('stttime'): return -1
+   if rq.get('fcount'):
+      cnt = rq.get('pcount') or (built or {}).get('cnt') or 0
+      if cnt <= 0: return 0
+      return int(100 * cnt / rq['fcount']) if cnt < rq['fcount'] else 99
+   if rq.get('size_request') and built and built.get('ts'):
+      return int(100 * built['ts'] / rq['size_request'])
+   return 0
+
+
+def status_text(rq, ck=None, built=None):
+   """The status column of ckrqst.php build_rstat() for a specialist, without the
+   status-change links (those stay in the editor's request page)."""
+   rstat = rq.get('status')
+   offline = bool(rq.get('location'))
+   note = status_name(rstat, rq.get('pid'), offline)
+   purge = ' '.join(str(rq[k]) for k in ('date_purge', 'time_purge') if rq.get(k))
+   if rstat == 'O':
+      note += " - at {}/{}".format(rq['location'], rq['rqstid']) if offline else " - available"
+      if not offline and rq.get('date_purge'): note += " until " + purge
+   elif rstat == 'W':
+      note += " - to be approved"
+   elif rstat == 'H':
+      note += " - on hold" + (" at {}/{}".format(rq['location'], rq['rqstid']) if offline else '')
+   elif rstat == 'P':
+      note += " - by " + purge if rq.get('date_purge') and rq.get('time_purge') else " - in a moment"
+   elif rstat == 'Q':
+      if rq.get('pid'):
+         pct = built_percent(rq, ck, built)
+         if pct < 0:
+            note += " - pending"
+         else:
+            note += " - {}% built".format(pct) if pct > 0 else " - building"
+         runhost = "/" + ck['runhost'] if pct >= 0 and ck and ck.get('runhost') else ''
+         note += " on {}({}{})".format(rq.get('lockhost'), rq['pid'], runhost)
+      elif ck and ck.get('pid'):
+         note += " - {} on {}({})".format('pending' if ck.get('bid') else 'building', ck.get('lockhost'), ck['pid'])
+      else:
+         note += " - queued" + (" on " + rq['hostname'] if rq.get('hostname') else '')
+   return note
+
+
+def request_flag(rq, today):
+   """A short warning for requests that need a look, or ''."""
+   rstat = rq.get('status')
+   if rstat == 'E' and rq.get('date_rqst') and (today - rq['date_rqst']).days > OLD_ERROR_DAYS:
+      return "Error, requested over {} days ago".format(OLD_ERROR_DAYS)
+   if rstat == 'O' and not rq.get('location') and not rq.get('date_purge'):
+      return "Online without a purge date"
+   return ''
+
+
+def size_text(size):
+   """Bytes as B/KB/MB/GB/TB (1000-based, like the GDEX request pages)."""
+   if not size: return ''
+   size = float(size)
+   for unit in ('B', 'KB', 'MB', 'GB', 'TB'):
+      if size < 1000 or unit == 'TB': break
+      size /= 1000
+   return "{:.0f} {}".format(size, unit) if unit == 'B' else "{:.1f} {}".format(size, unit)
+
+
+def load_requests(db, specialist):
+   """Requests of the specialist (all specialists when None), with status text and flags."""
+   where, vals = (" WHERE specialist = %s", [specialist]) if specialist else ('', None)
+   rqsts = db.query(REQUEST_SQL.format(where), vals)
+   queued = [rq['rindex'] for rq in rqsts if rq.get('status') == 'Q']
+   checks, built = {}, {}
+   if queued:
+      checks = {r['oindex']: r for r in db.query(RQSTCHECK_SQL, [queued])}
+      running = [rq['rindex'] for rq in rqsts if rq.get('status') == 'Q' and rq.get('pid')]
+      if running:
+         built = {r['rindex']: r for r in db.query(BUILT_SQL, [running])}
+   today = datetime.date.today()
+   for rq in rqsts:
+      rq['type'] = RTYPE.get(rq.get('rqsttype'), "Data")
+      rq['state'] = status_name(rq.get('status'), rq.get('pid'), bool(rq.get('location')))
+      rq['status_text'] = status_text(rq, checks.get(rq['rindex']), built.get(rq['rindex']))
+      rq['flag'] = request_flag(rq, today)
+      rq['size'] = size_text(rq.get('size_request'))
+      rq['requested'] = ' '.join(str(rq[k]) for k in ('date_rqst', 'time_rqst') if rq.get(k))
+   return rqsts
+
+
+def load_checks(db, specialist):
+   """dscheck jobs of the specialist (all specialists when None)."""
+   where, vals = (" WHERE specialist = %s", [specialist]) if specialist else ('', None)
+   checks = db.query(CHECK_SQL.format(where), vals)
+   for ck in checks:
+      ck['state'] = CSTATUS.get(ck.get('status'), "Unknown")
+      ck['when'] = ' '.join(str(ck[k]) for k in ('date', 'time') if ck.get(k))
+      host = ck.get('runhost') or ck.get('lockhost')
+      ck['where'] = "{}({})".format(host, ck['pid']) if ck.get('pid') else ''
+      msg = (ck.get('errmsg') or '').strip()
+      ck['errmsg'] = msg if len(msg) <= ERRMSG_LEN else msg[:ERRMSG_LEN] + '...'
+   return checks
+
+
+def counts(rows):
+   """[(state, count)] in order of first appearance, most common first."""
+   tally = {}
+   for r in rows:
+      tally[r['state']] = tally.get(r['state'], 0) + 1
+   return sorted(tally.items(), key=lambda kv: -kv[1])
+
+
+def init_dashboard(app, current_user):
+   """Register the dashboard at / on app."""
+
+   @app.get('/')
+   def dashboard():
+      user = current_user()
+      show_all = request.args.get('who') == 'all'
+      specialist = None if show_all else user
+      rqsts, checks, error = [], [], None
+      try:
+         db = app.config['GET_DB']()
+         db.begin_request()
+         rqsts = load_requests(db, specialist)
+         checks = load_checks(db, specialist)
+      except EditorDBError as err:
+         error = "GDEXDB query failed: {}".format(err)
+      return render_template('dashboard.html', user=user, name=session.get('name'),
+                             signed_in='user' in session, show_all=show_all, rqsts=rqsts,
+                             checks=checks, rcounts=counts(rqsts), ccounts=counts(checks),
+                             flagged=sum(1 for r in rqsts if r['flag']), error=error,
+                             version=__version__)

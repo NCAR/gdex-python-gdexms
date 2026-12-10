@@ -20,17 +20,19 @@ import secrets
 import socket
 from pathlib import Path
 
-from flask import Flask, Response, abort, jsonify, render_template, request, send_from_directory, session
+from flask import Flask, Response, abort, jsonify, redirect, render_template, request, send_from_directory, session
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 from . import __version__
 from .auth import init_auth, oidc_settings
 from .editor.db import EditorDBError, get_db
 from .editor.engine import EditorError, decode_request
+from .dashboard import init_dashboard
 from .logs import init_logs
 from .pages import PAGES
 
 STATIC = Path(__file__).parent / 'static'
+EDITOR = '/config-editor'   # the configuration editor's URL prefix; the dashboard is at /
 
 MENU = [
    ('GDEXDB', [('Specialist', 'rdadb_specialist'), ('Organization Types', 'rdadb_org_type'),
@@ -76,6 +78,7 @@ def create_app(test_config=None):
    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
    current_user = init_auth(app)
    init_logs(app)
+   init_dashboard(app, current_user)
 
    @app.after_request
    def security_headers(response):
@@ -94,17 +97,38 @@ def create_app(test_config=None):
       name, which is the pod name on CIRRUS) tells which replica answered."""
       return {"status": "ok", "version": __version__, "pod": socket.gethostname()}
 
-   @app.get('/<any(js, css, images):folder>/<path:filename>', endpoint='static_files')
+   @app.get(EDITOR + '/<any(js, css, images):folder>/<path:filename>', endpoint='static_files')
    def static_files(folder, filename):
       return send_from_directory(STATIC / folder, filename)
 
-   @app.get('/')
+   @app.get(EDITOR)
+   def editor_root():
+      return redirect(EDITOR + '/')
+
+   @app.get(EDITOR + '/')
    def index():
       menu = [(group, [(text, page, page in PAGES) for text, page in items]) for group, items in MENU]
       return render_template('index.html', menu=menu, user=current_user(), name=session.get('name'),
                              signed_in='user' in session, version=__version__)
 
-   @app.route('/<page>.php', methods=['GET', 'POST'])
+   # editor URLs from before the move to /config-editor (bookmarks, pages left open), and
+   # /gdexms, its name during development: 308 keeps the method and body, so an open
+   # page's POSTs still reach the editor
+   @app.route('/<page>.php', methods=['GET', 'POST'], endpoint='old_page')
+   @app.route('/<any(js, css, images):folder>/<path:filename>', endpoint='old_static')
+   @app.route('/gdexms', endpoint='old_gdexms_root')
+   @app.route('/gdexms/', endpoint='old_gdexms', defaults={'rest': ''})
+   @app.route('/gdexms/<path:rest>', methods=['GET', 'POST'], endpoint='old_gdexms')
+   def old_editor_url(**kwargs):
+      path = request.path
+      if path == '/gdexms' or path.startswith('/gdexms/'):
+         path = path[len('/gdexms'):] or '/'
+      url = path if path == '/logs' else EDITOR + path
+      if request.query_string:
+         url += '?' + request.query_string.decode('latin-1')
+      return redirect(url, code=308)
+
+   @app.route(EDITOR + '/<page>.php', methods=['GET', 'POST'])
    def table_page(page):
       cls = PAGES.get(page)
       if not cls:

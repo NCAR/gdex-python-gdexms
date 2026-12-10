@@ -36,7 +36,8 @@ from urllib.parse import urlsplit
 from flask import Response, jsonify, redirect, request, session, url_for
 
 # whoami is public in gdexms itself: it only reports what the gdexms-auth middleware passed
-PUBLIC_ENDPOINTS = {'healthz', 'static_files', 'login', 'auth_callback', 'logout', 'auth_check', 'whoami'}
+PUBLIC_ENDPOINTS = {'healthz', 'static_files', 'login', 'auth_callback', 'logout', 'auth_check', 'whoami',
+                    'old_page', 'old_static', 'old_gdexms_root', 'old_gdexms'}   # old_*: redirects
 UCAR_DOMAIN = 'ucar.edu'
 # dssgrp.logname is varchar(20) in rdadb (rda-database's table file still says 8);
 # current lognames run up to 10 characters (e.g. caliepayne)
@@ -157,8 +158,8 @@ def init_auth(app):
                          status=401, mimetype='text/plain')
       target = url_for('login', next=next_path or request.full_path.rstrip('?'), _external=external)
       if request.headers.get('Sec-Fetch-Dest') == 'iframe':
-         # table pages load in the menu's iframe, and Entra ID refuses to be framed
-         return Response('<script>window.top.location.href = {!r};</script>'.format(url_for('login', next='/')),
+         # table pages load in the editor menu's iframe, and Entra ID refuses to be framed
+         return Response('<script>window.top.location.href = {!r};</script>'.format(url_for('login', next='/config-editor/')),
                          mimetype='text/html')
       return redirect(target)
 

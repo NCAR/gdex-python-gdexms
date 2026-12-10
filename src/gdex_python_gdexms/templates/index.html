@@ -21,7 +21,7 @@
    </script>
 </head>
 <body onload="resizeContainer()" onresize="resizeContainer()">
-   <div id="user"><span title="gdexms version">gdexms {{ version }}</span> &middot; {{ name or user }}{% if signed_in %} &middot; <a href="logout" target="_top">Sign out</a>{% endif %}</div>
+   <div id="user"><span title="gdexms version">gdexms {{ version }}</span> &middot; {{ name or user }}{% if signed_in %} &middot; <a href="/" target="_top">Dashboard</a> &middot; <a href="/logout" target="_top">Sign out</a>{% endif %}</div>
    <h1 align="Center">GDEXMS POSTGRESQL CONFIGURATION EDITOR</h1>
    <div id="container">
       <div id="left">
@@ -42,7 +42,7 @@
          </details>
          <details open data-group="tools"><summary>TOOLS</summary>
             <ul>
-               <li><a href="logs" target="iframe1" title="Changes, errors and requests from CIRRUS Loki">gdexms Logs</a></li>
+               <li><a href="/logs" target="iframe1" title="Changes, errors and requests from CIRRUS Loki">gdexms Logs</a></li>
             </ul>
          </details>
       </div>
