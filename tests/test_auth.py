@@ -52,39 +52,39 @@ def sign_in(client, next_url='/'):
 
 def test_page_redirects_to_sign_in():
    app, _, _ = make_app({})
-   r = app.test_client().get('/dsarch_webfile.php')
-   assert r.status_code == 302 and r.location.startswith('/login?next=/dsarch_webfile.php')
+   r = app.test_client().get('/config-editor/dsarch_webfile.php')
+   assert r.status_code == 302 and r.location.startswith('/login?next=/config-editor/dsarch_webfile.php')
 
 
 def test_iframe_page_breaks_out_to_top_window():
    app, _, _ = make_app({})
-   r = app.test_client().get('/dsarch_webfile.php', headers={'Sec-Fetch-Dest': 'iframe'})
+   r = app.test_client().get('/config-editor/dsarch_webfile.php', headers={'Sec-Fetch-Dest': 'iframe'})
    assert r.status_code == 200 and b'window.top.location.href' in r.data
 
 
 def test_ajax_and_export_get_plain_401():
    app, _, _ = make_app({})
    c = app.test_client()
-   assert c.post('/dsarch_webfile.php', data={'json': '{}'}).status_code == 401
-   r = c.get('/dsarch_webfile.php?export=1')
+   assert c.post('/config-editor/dsarch_webfile.php', data={'json': '{}'}).status_code == 401
+   r = c.get('/config-editor/dsarch_webfile.php?export=1')
    assert r.status_code == 401 and b'expired' in r.data
 
 
 def test_sign_in_success_sets_session_and_follows_next():
    app, provider, db = make_app({'preferred_username': 'ZJI@ucar.edu', 'groups': []})
    c = app.test_client()
-   r = sign_in(c, '/dscheck_check.php')
-   assert r.status_code == 302 and r.location == '/dscheck_check.php'
+   r = sign_in(c, '/config-editor/dscheck_check.php')
+   assert r.status_code == 302 and r.location == '/config-editor/dscheck_check.php'
    assert provider.redirect_uri == 'http://localhost/auth/callback'
    assert db.queries == [('dssdb.dssgrp', 'logname, fstname, lstname', "logname = %s AND stat_flag = 'C'", ['zji'])]
    with c.session_transaction() as s:
       assert s['user'] == 'zji' and s['name'] == 'Hua Ji' and 'next' not in s
-   assert b'Hua Ji' in c.get('/').data
+   assert b'Hua Ji' in c.get('/config-editor/').data
 
 
 def test_dev_user_ignored_when_sign_in_is_on():
    app, _, _ = make_app({}, dev_user='zji')
-   assert app.test_client().get('/').status_code == 302
+   assert app.test_client().get('/config-editor/').status_code == 302
 
 
 def test_redirect_uri_behind_ingress():
@@ -105,7 +105,7 @@ def test_sign_in_refused(claims, group, current, message):
    assert r.status_code == 403 and message in r.data
    with c.session_transaction() as s:
       assert 'user' not in s
-   assert c.get('/').status_code == 302
+   assert c.get('/config-editor/').status_code == 302
 
 
 def test_group_or_app_role_admits():
@@ -133,16 +133,16 @@ def test_logout_clears_session():
    app, _, _ = make_app({'preferred_username': 'zji@ucar.edu'})
    c = app.test_client()
    sign_in(c)
-   assert c.get('/').status_code == 200
+   assert c.get('/config-editor/').status_code == 200
    c.get('/logout')
-   assert c.get('/').status_code == 302
+   assert c.get('/config-editor/').status_code == 302
 
 
 def test_sign_in_off_without_client_id():
    app = create_app({'TESTING': True, 'SECRET_KEY': 'test', 'DEV_USER': None, 'OIDC_CLIENT_ID': None})
    c = app.test_client()
    assert c.get('/login').status_code == 404
-   assert c.get('/').status_code == 401
+   assert c.get('/config-editor/').status_code == 401
 
 
 def test_helpers():

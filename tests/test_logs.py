@@ -86,4 +86,4 @@ def test_logs_needs_sign_in_and_is_in_menu():
                      'GRAFANA_TOKEN': 'tok'})
    assert app.test_client().get('/logs').status_code == 302
    c, _ = make_client()
-   assert b'href="logs"' in c.get('/').data
+   assert b'href="/logs"' in c.get('/config-editor/').data

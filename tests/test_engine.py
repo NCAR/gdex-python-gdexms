@@ -208,19 +208,19 @@ def client():
 
 
 def test_routes(client):
-   page = client.get('/rdadb_org_type.php')
-   assert page.status_code == 200 and b'var ajaxUrl = "/rdadb_org_type.php";' in page.data
+   page = client.get('/config-editor/rdadb_org_type.php')
+   assert page.status_code == 200 and b'var ajaxUrl = "/config-editor/rdadb_org_type.php";' in page.data
    assert b'js/message_panel.js' in page.data and b'var gdexmsVersion = "' in page.data
-   assert client.get('/js/message_panel.js').status_code == 200
-   resp = client.post('/rdadb_org_type.php', data={'json': json.dumps({'action': 'update_html', 'info': ''})})
+   assert client.get('/config-editor/js/message_panel.js').status_code == 200
+   resp = client.post('/config-editor/rdadb_org_type.php', data={'json': json.dumps({'action': 'update_html', 'info': ''})})
    assert resp.status_code == 200 and any(r.get('layer_id') == 'tableLayer' for r in resp.get_json())
    assert 'mate_user_id=' in resp.headers.get('Set-Cookie', '')
-   csv = client.get('/rdadb_org_type.php?export=1')
+   csv = client.get('/config-editor/rdadb_org_type.php?export=1')
    assert csv.mimetype == 'text/csv' and b'"NCAR","NCAR staff"' in csv.data
-   assert client.get('/js/ajax_table_editor.js').status_code == 200
-   assert client.get('/css/table_styles.css').status_code == 200
-   assert client.get('/nosuch.php').status_code == 404
-   menu = client.get('/')
+   assert client.get('/config-editor/js/ajax_table_editor.js').status_code == 200
+   assert client.get('/config-editor/css/table_styles.css').status_code == 200
+   assert client.get('/config-editor/nosuch.php').status_code == 404
+   menu = client.get('/config-editor/')
    assert b'href="rdadb_org_type.php"' in menu.data and b'Not ported yet' not in menu.data
    assert menu.data.count(b'.php" target="iframe1"') == 27
 
@@ -228,5 +228,5 @@ def test_routes(client):
 def test_requires_user():
    app = create_app({'TESTING': True, 'SECRET_KEY': 'test', 'DEV_USER': None})
    c = app.test_client()
-   assert c.get('/rdadb_org_type.php').status_code == 401
+   assert c.get('/config-editor/rdadb_org_type.php').status_code == 401
    assert c.get('/healthz').status_code == 200

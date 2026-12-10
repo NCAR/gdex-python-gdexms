@@ -37,6 +37,18 @@ For local development without sign-in, leave `OIDC_CLIENT_ID` unset and run:
 
     GDEXMS_DEV_USER=<logname> flask --app gdex_python_gdexms.app:create_app run --port 5050
 
+## Pages
+
+- `/`: GDEX Staff Dashboard (`dashboard.py`). Read-only: the signed-in specialist's data
+  requests with the status text of the old `ckrqst.php` (percent built, pending/building host),
+  flags for requests that need a look (Error requested over 30 days ago, Online without a purge
+  date), their dscheck jobs, and links to the staff tools. `/?who=all` shows every specialist.
+  Status changes stay in the editor's Requests page.
+- `/config-editor/`: the configuration editor (menu + table pages `/config-editor/<page>.php`).
+  Editor URLs from before the move (`/<page>.php`, `/js|css|images/...`) and `/gdexms/...`
+  answer 308 to the same path under `/config-editor`, so bookmarks and open pages keep working.
+- `/logs`: the Logs page below (linked from the dashboard and the editor menu).
+
 ## Logs page
 
 `/logs` (TOOLS → gdexms Logs in the menu) searches gdexms's own stdout/stderr in CIRRUS Loki

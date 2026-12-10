@@ -1,0 +1,128 @@
+"""Dashboard at / and the editor's move to /gdexms."""
+
+import datetime
+
+import pytest
+
+from gdex_python_gdexms.app import create_app
+from gdex_python_gdexms.dashboard import built_percent, size_text, status_name, status_text, request_flag
+from gdex_python_gdexms.editor.db import EditorDBError
+
+TODAY = datetime.date.today()
+OLD = TODAY - datetime.timedelta(days=45)
+
+RQSTS = [
+   {'rindex': 1, 'rqstid': 'ZJI100', 'rqsttype': 'S', 'dsid': 'd633000', 'email': 'A@X.ORG', 'specialist': 'zji',
+    'date_rqst': OLD, 'time_rqst': datetime.time(9, 0), 'size_request': 2500000000, 'fcount': 10, 'pcount': 0,
+    'status': 'E', 'pid': 0, 'lockhost': None, 'hostname': None, 'location': None, 'date_purge': None, 'time_purge': None},
+   {'rindex': 2, 'rqstid': 'ZJI101', 'rqsttype': 'T', 'dsid': 'd633000', 'email': 'b@x.org', 'specialist': 'zji',
+    'date_rqst': TODAY, 'time_rqst': datetime.time(10, 0), 'size_request': 0, 'fcount': 8, 'pcount': 0,
+    'status': 'Q', 'pid': 123, 'lockhost': 'casper', 'hostname': None, 'location': None, 'date_purge': None, 'time_purge': None},
+   {'rindex': 3, 'rqstid': 'ZJI102', 'rqsttype': 'X', 'dsid': 'd627000', 'email': 'c@x.org', 'specialist': 'zji',
+    'date_rqst': TODAY, 'time_rqst': None, 'size_request': 100, 'fcount': 1, 'pcount': 1,
+    'status': 'O', 'pid': 0, 'lockhost': None, 'hostname': None, 'location': None, 'date_purge': None, 'time_purge': None},
+]
+CHECKS = [
+   {'cindex': 7, 'command': 'dsrqst', 'dsid': 'd633000', 'action': 'BR', 'status': 'R', 'specialist': 'zji',
+    'date': TODAY, 'time': datetime.time(10, 1), 'lockhost': 'casper', 'pid': 456, 'runhost': 'crhtc01', 'bid': 0,
+    'errmsg': 'x' * 300},
+]
+
+
+class FakeDB:
+   def __init__(self, fail=False):
+      self.fail = fail
+      self.sql = []
+
+   def begin_request(self):
+      pass
+
+   def query(self, sql, vals=None):
+      self.sql.append((sql, vals))
+      if self.fail: raise EditorDBError('no route to host')
+      if 'FROM dsrqst' in sql: return [dict(r) for r in RQSTS]
+      if 'FROM dscheck' in sql and "command = 'dsrqst'" in sql:
+         return [{'oindex': 2, 'runhost': 'crhtc01', 'pid': 456, 'lockhost': 'casper', 'bid': 0, 'stttime': 1}]
+      if 'FROM wfrqst' in sql: return [{'rindex': 2, 'cnt': 4, 'ts': 0}]
+      if 'FROM dscheck' in sql: return [dict(c) for c in CHECKS]
+      return []
+
+
+@pytest.fixture
+def db():
+   return FakeDB()
+
+
+@pytest.fixture
+def client(db):
+   app = create_app({'TESTING': True, 'SECRET_KEY': 'test', 'DEV_USER': 'zji', 'GET_DB': lambda: db})
+   return app.test_client()
+
+
+def test_status_text():
+   assert status_name('Q', 5) == 'Process' and status_name('O', 0, True) == 'Offline' and status_name('Z') == 'Unknown'
+   rq = dict(RQSTS[1])
+   assert built_percent(rq, {'stttime': 0}, None) == -1
+   assert status_text(rq, {'stttime': 1, 'runhost': 'crhtc01'}, {'cnt': 4}) == 'Process - 50% built on casper(123/crhtc01)'
+   assert status_text(rq, {'stttime': 0}, None) == 'Process - pending on casper(123)'
+   assert status_text(dict(rq, pid=0), {'pid': 9, 'lockhost': 'h', 'bid': 3}) == 'Queue - pending on h(9)'
+   assert status_text(dict(rq, pid=0, hostname='casper')) == 'Queue - queued on casper'
+   assert built_percent(dict(rq, pcount=8), {'stttime': 1}, None) == 99
+   online = dict(RQSTS[2], date_purge=TODAY, time_purge=datetime.time(0, 0))
+   assert status_text(online) == 'Online - available until {} 00:00:00'.format(TODAY)
+   assert status_text(dict(online, location='/glade/x')) == 'Offline - at /glade/x/ZJI102'
+
+
+def test_flags_and_size():
+   assert request_flag(RQSTS[0], TODAY).startswith('Error, requested over 30 days')
+   assert request_flag(dict(RQSTS[0], date_rqst=TODAY), TODAY) == ''
+   assert request_flag(RQSTS[2], TODAY) == 'Online without a purge date'
+   assert size_text(2500000000) == '2.5 GB' and size_text(100) == '100 B' and size_text(None) == ''
+
+
+def test_dashboard_page(client, db):
+   r = client.get('/')
+   assert r.status_code == 200
+   html = r.data.decode()
+   assert 'GDEX Staff Dashboard' in html and 'Data requests (3)' in html and 'dscheck jobs (1)' in html
+   assert 'Process - 50% built on casper(123/crhtc01)' in html
+   assert 'Need a look: 2' in html and 'a@x.org' in html and 'Subset Data' in html
+   assert 'x' * 200 + '...' in html and 'x' * 201 not in html
+   assert 'href="/config-editor/"' in html and 'href="/metrics/"' in html
+   user_queries = [vals for sql, vals in db.sql if 'specialist = %s' in sql]
+   assert user_queries == [['zji'], ['zji']]
+   # one query each for requests, their dscheck jobs, built counts and the user's jobs
+   assert len(db.sql) == 4
+
+
+def test_dashboard_all_specialists(client, db):
+   html = client.get('/?who=all').data.decode()
+   assert 'all specialists' in html and '<th>Specialist</th>' in html
+   assert db.sql[0][1] is None and 'WHERE' not in db.sql[0][0]
+
+
+def test_dashboard_db_error():
+   app = create_app({'TESTING': True, 'SECRET_KEY': 'test', 'DEV_USER': 'zji', 'GET_DB': lambda: FakeDB(fail=True)})
+   r = app.test_client().get('/')
+   assert r.status_code == 200 and b'GDEXDB query failed: no route to host' in r.data
+
+
+def test_editor_moved_to_config_editor(client):
+   assert client.get('/config-editor').location == '/config-editor/'
+   assert client.get('/gdexms').location == '/config-editor/'
+   assert client.get('/gdexms/dscheck_check.php?x=1').location == '/config-editor/dscheck_check.php?x=1'
+   assert client.get('/gdexms/logs').location == '/logs'
+   assert b'GDEXMS POSTGRESQL CONFIGURATION EDITOR' in client.get('/config-editor/').data
+   r = client.get('/rdadb_org_type.php?export=1')
+   assert r.status_code == 308 and r.location == '/config-editor/rdadb_org_type.php?export=1'
+   r = client.post('/rdadb_org_type.php', data={'json': '{}'})
+   assert r.status_code == 308 and r.location == '/config-editor/rdadb_org_type.php'
+   assert client.get('/js/prototype.js').location == '/config-editor/js/prototype.js'
+
+
+def test_old_urls_redirect_before_sign_in():
+   app = create_app({'TESTING': True, 'SECRET_KEY': 'test', 'OIDC_CLIENT_ID': 'client', 'OIDC_PROVIDER': object()})
+   c = app.test_client()
+   assert c.get('/dsarch_webfile.php').location == '/config-editor/dsarch_webfile.php'
+   assert c.get('/config-editor/dsarch_webfile.php').location.startswith('/login?next=/config-editor/dsarch_webfile.php')
+   assert c.get('/').location.startswith('/login?next=/')
