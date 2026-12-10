@@ -117,6 +117,7 @@ def create_app(test_config=None):
    @app.route('/<page>.php', methods=['GET', 'POST'], endpoint='old_page')
    @app.route('/<any(js, css, images):folder>/<path:filename>', endpoint='old_static')
    @app.route('/gdexms', endpoint='old_gdexms_root')
+   @app.route('/gdexms/', endpoint='old_gdexms', defaults={'rest': ''})
    @app.route('/gdexms/<path:rest>', methods=['GET', 'POST'], endpoint='old_gdexms')
    def old_editor_url(**kwargs):
       path = request.path

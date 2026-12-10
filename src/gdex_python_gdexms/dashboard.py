@@ -36,8 +36,10 @@ ERRMSG_LEN = 200
 REQUEST_SQL = """SELECT rindex, rqstid, rqsttype, dsid, email, specialist, date_rqst, time_rqst,
  size_request, fcount, pcount, status, pid, lockhost, hostname, location, date_purge, time_purge
  FROM dsrqst{} ORDER BY rindex"""
+# dsrqst jobs of whole requests; otype 'P' jobs build a partition, and their oindex is a
+# partition index, not a request index
 RQSTCHECK_SQL = """SELECT oindex, runhost, pid, lockhost, bid, stttime FROM dscheck
- WHERE command = 'dsrqst' AND oindex = ANY(%s)"""
+ WHERE command = 'dsrqst' AND (otype IS NULL OR otype <> 'P') AND oindex = ANY(%s)"""
 BUILT_SQL = """SELECT rindex, count(*) AS cnt, sum(size) AS ts FROM wfrqst
  WHERE rindex = ANY(%s) AND status = 'O' GROUP BY rindex"""
 CHECK_SQL = """SELECT cindex, command, dsid, action, status, specialist, date, time,

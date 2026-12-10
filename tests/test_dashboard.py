@@ -91,6 +91,7 @@ def test_dashboard_page(client, db):
    assert 'href="/config-editor/"' in html and 'href="/metrics/"' in html
    user_queries = [vals for sql, vals in db.sql if 'specialist = %s' in sql]
    assert user_queries == [['zji'], ['zji']]
+   assert any("otype <> 'P'" in sql for sql, vals in db.sql)    # partition jobs left out
    # one query each for requests, their dscheck jobs, built counts and the user's jobs
    assert len(db.sql) == 4
 
@@ -110,6 +111,7 @@ def test_dashboard_db_error():
 def test_editor_moved_to_config_editor(client):
    assert client.get('/config-editor').location == '/config-editor/'
    assert client.get('/gdexms').location == '/config-editor/'
+   assert client.get('/gdexms/').location == '/config-editor/'
    assert client.get('/gdexms/dscheck_check.php?x=1').location == '/config-editor/dscheck_check.php?x=1'
    assert client.get('/gdexms/logs').location == '/logs'
    assert b'GDEXMS POSTGRESQL CONFIGURATION EDITOR' in client.get('/config-editor/').data
