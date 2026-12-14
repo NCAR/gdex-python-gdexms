@@ -13,6 +13,7 @@ from flask import render_template, request, session
 
 from . import __version__
 from .editor.db import EditorDBError
+from .editor.edit import LOCK_HOST
 
 # request status names, from rda-shared-libraries php/PgRqst.inc request_status()
 RSTATUS = {
@@ -83,7 +84,7 @@ RQSTCHECK_SQL = """SELECT oindex, runhost, pid, lockhost, bid, stttime FROM dsch
 BUILT_SQL = """SELECT rindex, count(*) AS cnt, sum(size) AS ts FROM wfrqst
  WHERE rindex = ANY(%s) AND status = 'O' GROUP BY rindex"""
 UPDATE_SQL = """SELECT cindex, cntlid, dsid, specialist, action, frequency, cntltime, datatime,
- chktime, pid, lockhost, hostname FROM dcupdt{} ORDER BY cindex"""
+ chktime, pid, lockhost, hostname, updtcntl FROM dcupdt{} ORDER BY cindex"""
 CHECK_SQL = """SELECT cindex, command, dsid, action, status, specialist, date, time,
  lockhost, pid, runhost, bid, errmsg FROM dscheck{} ORDER BY cindex"""
 
@@ -198,10 +199,18 @@ def load_checks(db, specialist):
    return checks
 
 
+def editor_locked(up):
+   """The control is open in the GDEXMS editor: its lock (pid + host rda_config) is not a run."""
+   return bool(up.get('pid')) and up.get('lockhost') == LOCK_HOST
+
+
 def update_state(up, now):
    """'Running', 'Overdue' (control time passed OVERDUE_HOURS ago, not running),
-   'Scheduled' or 'Not scheduled' (no control time)."""
-   if up.get('pid'): return 'Running'
+   'Scheduled' or 'Not scheduled' (no control time).
+
+   cntltime is local (Mountain) time even for GMT controls (updtcntl 'G'): dsupdt's
+   reset_control_time() clears GMTZ before reading the clock, so now is Mountain time too."""
+   if up.get('pid') and not editor_locked(up): return 'Running'
    cntl = up.get('cntltime')
    if not cntl: return 'Not scheduled'
    if now - cntl > datetime.timedelta(hours=OVERDUE_HOURS): return 'Overdue'
@@ -216,11 +225,17 @@ def load_updates(db, specialist, now=None):
    for up in ups:
       up['state'] = update_state(up, now)
       up['flag'] = "Not run for over {} hours after its control time".format(OVERDUE_HOURS) if up['state'] == 'Overdue' else ''
-      up['where'] = "{}({})".format(up.get('lockhost'), up['pid']) if up.get('pid') else ''
+      if editor_locked(up):
+         up['where'] = 'open in the editor'
+      else:
+         up['where'] = "{}({})".format(up.get('lockhost'), up['pid']) if up.get('pid') else ''
       chk = up.get('chktime')
       up['checked'] = datetime.datetime.fromtimestamp(chk, TZ).strftime('%Y-%m-%d %H:%M:%S') if chk else ''
       for k in ('cntltime', 'datatime'):
          up[k + '_text'] = str(up[k]) if up.get(k) else ''
+      # GMT controls keep their data time in UTC (the control time stays local)
+      if up['datatime_text'] and 'G' in (up.get('updtcntl') or ''):
+         up['datatime_text'] += ' UTC'
    return ups
 
 

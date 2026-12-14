@@ -125,6 +125,13 @@ def test_updates():
    assert ups[1]['where'] == 'casper(321)' and ups[1]['checked'] == '' and ups[1]['datatime_text'] == ''
    assert ups[0]['checked'].startswith('2025-12-14')            # epoch shown in Mountain time
    assert update_state({'pid': 0, 'cntltime': None}, NOW) == 'Not scheduled'
+   # an editor lock is not a run: the control keeps its schedule-based status
+   locked = dict(UPDATES[0], pid=1765700000, lockhost='rda_config', updtcntl='AG')
+   db = FakeDB(); db_rows = [locked]
+   db.query = lambda sql, vals=None: [dict(r) for r in db_rows]
+   up = load_updates(db, 'zji', now=NOW)[0]
+   assert up['state'] == 'Overdue' and up['flag'] and up['where'] == 'open in the editor'
+   assert up['datatime_text'].endswith(' UTC') and not up['cntltime_text'].endswith('UTC')
    assert update_state({'pid': 0, 'cntltime': NOW - datetime.timedelta(hours=23)}, NOW) == 'Scheduled'
 
 
