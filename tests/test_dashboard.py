@@ -5,7 +5,8 @@ import datetime
 import pytest
 
 from gdex_python_gdexms.app import create_app
-from gdex_python_gdexms.dashboard import built_percent, size_text, status_name, status_text, request_flag
+from gdex_python_gdexms.dashboard import (built_percent, load_updates, request_flag, size_text, status_name,
+                                          status_text, update_state)
 from gdex_python_gdexms.editor.db import EditorDBError
 
 TODAY = datetime.date.today()
@@ -29,6 +30,17 @@ CHECKS = [
 ]
 
 
+NOW = datetime.datetime(2026, 12, 14, 12, 0)
+UPDATES = [
+   {'cindex': 98, 'cntlid': 'cmorph-hourly', 'dsid': 'd502002', 'specialist': 'zji', 'action': 'UF', 'frequency': '1H',
+    'cntltime': NOW - datetime.timedelta(days=3), 'datatime': NOW - datetime.timedelta(days=4), 'chktime': 1765700000,
+    'pid': 0, 'lockhost': '', 'hostname': None},
+   {'cindex': 99, 'cntlid': None, 'dsid': 'd627000', 'specialist': 'zji', 'action': 'UF', 'frequency': '1D',
+    'cntltime': NOW + datetime.timedelta(hours=2), 'datatime': None, 'chktime': 0, 'pid': 321, 'lockhost': 'casper',
+    'hostname': None},
+]
+
+
 class FakeDB:
    def __init__(self, fail=False):
       self.fail = fail
@@ -45,6 +57,7 @@ class FakeDB:
          return [{'oindex': 2, 'runhost': 'crhtc01', 'pid': 456, 'lockhost': 'casper', 'bid': 0, 'stttime': 1}]
       if 'FROM wfrqst' in sql: return [{'rindex': 2, 'cnt': 4, 'ts': 0}]
       if 'FROM dscheck' in sql: return [dict(c) for c in CHECKS]
+      if 'FROM dcupdt' in sql: return [dict(u) for u in UPDATES]
       return []
 
 
@@ -99,10 +112,30 @@ def test_dashboard_page(client, db):
    assert 'rda_pg_config' not in html and 'RDAMS' not in html
    assert '<li><a href="/config-editor/">GDEXMS Configuration</a>' in html
    user_queries = [vals for sql, vals in db.sql if 'specialist = %s' in sql]
-   assert user_queries == [['zji'], ['zji']]
+   assert user_queries == [['zji'], ['zji'], ['zji']]
    assert any("otype <> 'P'" in sql for sql, vals in db.sql)    # partition jobs left out
    # one query each for requests, their dscheck jobs, built counts and the user's jobs
-   assert len(db.sql) == 4
+   assert len(db.sql) == 5
+
+
+def test_updates():
+   ups = load_updates(FakeDB(), 'zji', now=NOW)
+   assert [u['state'] for u in ups] == ['Overdue', 'Running']
+   assert ups[0]['flag'].startswith('Not run for over 24 hours') and ups[1]['flag'] == ''
+   assert ups[1]['where'] == 'casper(321)' and ups[1]['checked'] == '' and ups[1]['datatime_text'] == ''
+   assert ups[0]['checked'].startswith('2025-12-14')            # epoch shown in Mountain time
+   assert update_state({'pid': 0, 'cntltime': None}, NOW) == 'Not scheduled'
+   assert update_state({'pid': 0, 'cntltime': NOW - datetime.timedelta(hours=23)}, NOW) == 'Scheduled'
+
+
+def test_dashboard_layout(client):
+   html = client.get('/').data.decode()
+   # tools and documentation first, then the three activity panels, collapsed until clicked
+   assert html.index('GDEX staff tools and documentation') < html.index('id="requests"')
+   assert html.count('<details class="activity"') == 3 and '<details class="activity" open' not in html
+   assert 'dsupdt update controls (2)' in html and 'Overdue: 1' in html and 'Running: 1' in html
+   assert '<li><a href="/config-editor/dsupdt_control.php">dsupdt controls</a>' in html
+   assert '<nav class="tools"' not in html and html.count('GDEX staff tools and documentation') == 1
 
 
 def test_dashboard_all_specialists(client, db):

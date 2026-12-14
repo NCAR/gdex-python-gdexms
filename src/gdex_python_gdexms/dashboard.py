@@ -2,10 +2,12 @@
 
 Read-only summaries for a specialist: their data requests (a port of the status text of
 rda-utility-programs php/ckrqst.php, without its status-change links, which stay in the
-editor) and their dscheck jobs, plus links to the GDEX staff tools.
+editor), their dscheck jobs and their dsupdt update controls, plus links to the GDEX staff
+tools.
 """
 
 import datetime
+from zoneinfo import ZoneInfo
 
 from flask import render_template, request, session
 
@@ -31,9 +33,19 @@ CSTATUS = {
    'I': "Interrupted", 'P': "Pending", 'Q': "Queueing", 'R': "Run", 'S': "Suspended",
 }
 GDEX = 'https://gdex.ucar.edu'
+TZ = ZoneInfo('America/Denver')     # GDEXDB date/time columns are Mountain time
 # links from the "DECS Staff Tools" section of the GDEX User Dashboard (gdex.ucar.edu/dashboard/),
 # GDEX names in place of DECS/RDA; (group, [(label, url, description)])
 STAFF_LINKS = [
+   ('GDEXMS tools', [
+      ('GDEXMS Configuration', '/config-editor/',
+       'GUI for managing GDEXDB information (dsupdt and dsrqst control records, dsarch, etc.)'),
+      ('Usage Metrics', '/metrics/', 'Web, order, TDS, OSDF, AWS and more'),
+      ('gdexms Logs', '/logs', 'Changes, errors and requests'),
+      ('Requests', '/config-editor/dsrqst_request.php', 'Edit requests and change their status'),
+      ('dscheck jobs', '/config-editor/dscheck_check.php', 'Edit dscheck records'),
+      ('dsupdt controls', '/config-editor/dsupdt_control.php', 'Edit dsupdt update controls'),
+   ]),
    ('Dataset stewardship', [
       ('Metadata Manager', GDEX + '/metaman/',
        'Add and update dataset metadata, view metadata change history, enable/disable web access '
@@ -58,6 +70,7 @@ STAFF_LINKS = [
    ]),
 ]
 OLD_ERROR_DAYS = 30
+OVERDUE_HOURS = 24      # a dsupdt control not run this long after its control time
 ERRMSG_LEN = 200
 
 REQUEST_SQL = """SELECT rindex, rqstid, rqsttype, dsid, email, specialist, date_rqst, time_rqst,
@@ -69,6 +82,8 @@ RQSTCHECK_SQL = """SELECT oindex, runhost, pid, lockhost, bid, stttime FROM dsch
  WHERE command = 'dsrqst' AND (otype IS NULL OR otype <> 'P') AND oindex = ANY(%s)"""
 BUILT_SQL = """SELECT rindex, count(*) AS cnt, sum(size) AS ts FROM wfrqst
  WHERE rindex = ANY(%s) AND status = 'O' GROUP BY rindex"""
+UPDATE_SQL = """SELECT cindex, cntlid, dsid, specialist, action, frequency, cntltime, datatime,
+ chktime, pid, lockhost, hostname FROM dcupdt{} ORDER BY cindex"""
 CHECK_SQL = """SELECT cindex, command, dsid, action, status, specialist, date, time,
  lockhost, pid, runhost, bid, errmsg FROM dscheck{} ORDER BY cindex"""
 
@@ -183,6 +198,32 @@ def load_checks(db, specialist):
    return checks
 
 
+def update_state(up, now):
+   """'Running', 'Overdue' (control time passed OVERDUE_HOURS ago, not running),
+   'Scheduled' or 'Not scheduled' (no control time)."""
+   if up.get('pid'): return 'Running'
+   cntl = up.get('cntltime')
+   if not cntl: return 'Not scheduled'
+   if now - cntl > datetime.timedelta(hours=OVERDUE_HOURS): return 'Overdue'
+   return 'Scheduled'
+
+
+def load_updates(db, specialist, now=None):
+   """dsupdt update controls (dcupdt) of the specialist (all specialists when None)."""
+   where, vals = (" WHERE specialist = %s", [specialist]) if specialist else ('', None)
+   ups = db.query(UPDATE_SQL.format(where), vals)
+   now = now or datetime.datetime.now(TZ).replace(tzinfo=None)
+   for up in ups:
+      up['state'] = update_state(up, now)
+      up['flag'] = "Not run for over {} hours after its control time".format(OVERDUE_HOURS) if up['state'] == 'Overdue' else ''
+      up['where'] = "{}({})".format(up.get('lockhost'), up['pid']) if up.get('pid') else ''
+      chk = up.get('chktime')
+      up['checked'] = datetime.datetime.fromtimestamp(chk, TZ).strftime('%Y-%m-%d %H:%M:%S') if chk else ''
+      for k in ('cntltime', 'datatime'):
+         up[k + '_text'] = str(up[k]) if up.get(k) else ''
+   return ups
+
+
 def counts(rows):
    """[(state, count)] in order of first appearance, most common first."""
    tally = {}
@@ -199,16 +240,18 @@ def init_dashboard(app, current_user):
       user = current_user()
       show_all = request.args.get('who') == 'all'
       specialist = None if show_all else user
-      rqsts, checks, error = [], [], None
+      rqsts, checks, updates, error = [], [], [], None
       try:
          db = app.config['GET_DB']()
          db.begin_request()
          rqsts = load_requests(db, specialist)
          checks = load_checks(db, specialist)
+         updates = load_updates(db, specialist)
       except EditorDBError as err:
          error = "GDEXDB query failed: {}".format(err)
       return render_template('dashboard.html', user=user, name=session.get('name'),
                              signed_in='user' in session, show_all=show_all, rqsts=rqsts,
-                             checks=checks, rcounts=counts(rqsts), ccounts=counts(checks),
+                             checks=checks, updates=updates, rcounts=counts(rqsts), ccounts=counts(checks),
+                             ucounts=counts(updates), overdue=sum(1 for u in updates if u['flag']),
                              flagged=sum(1 for r in rqsts if r['flag']), error=error, links=STAFF_LINKS,
                              version=__version__)

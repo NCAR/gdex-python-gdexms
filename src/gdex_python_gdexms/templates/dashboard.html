@@ -11,13 +11,17 @@
       header .user { margin-left: auto; font-size: 14px; }
       header a { color: #cfe0ff; }
       main { padding: 16px 24px 40px; max-width: 1400px; }
-      nav.tools { display: flex; gap: 12px; flex-wrap: wrap; margin: 0 0 20px; }
-      nav.tools a { background: #fff; border: 1px solid #c9d3e0; border-radius: 6px; padding: 10px 14px; text-decoration: none; color: #011837; min-width: 170px; }
-      nav.tools a:hover { border-color: #3366cc; }
-      nav.tools small { display: block; color: #5b6b80; margin-top: 2px; }
       section { background: #fff; border: 1px solid #d8dfe8; border-radius: 6px; padding: 12px 16px; margin-bottom: 20px; }
       section h2 { font-size: 17px; margin: 0 0 8px; }
-      .scope { font-size: 14px; margin-bottom: 16px; }
+      .scope { font-size: 14px; margin: 0 0 12px; }
+      details.activity { background: #fff; border: 1px solid #d8dfe8; border-radius: 6px; margin-bottom: 12px; }
+      details.activity > summary { cursor: pointer; padding: 10px 16px; list-style: none; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+      details.activity > summary::-webkit-details-marker { display: none; }
+      details.activity > summary::before { content: "\25B8"; color: #1a4fa0; font-size: 14px; width: 12px; }
+      details.activity[open] > summary::before { content: "\25BE"; }
+      details.activity > summary .title { font-size: 16px; font-weight: 600; color: #1a4fa0; text-decoration: underline; text-underline-offset: 3px; }
+      details.activity > summary .chips { margin: 0; }
+      details.activity > .body { padding: 0 16px 12px; }
       .chips { display: flex; gap: 8px; flex-wrap: wrap; margin: 4px 0 10px; }
       .chip { background: #eef2f7; border-radius: 12px; padding: 2px 10px; font-size: 13px; }
       .chip.warn { background: #fde8d7; color: #8a3b00; }
@@ -47,27 +51,34 @@
    <span class="user">{{ name or user }}{% if signed_in %} &middot; <a href="/logout">Sign out</a>{% endif %}</span>
 </header>
 <main>
-   <nav class="tools" aria-label="GDEX staff tools">
-      <a href="/config-editor/">GDEXMS Configuration<small>GDEXDB configuration tables</small></a>
-      <a href="/metrics/">Usage Metrics<small>Web, order, TDS, OSDF, AWS and more</small></a>
-      <a href="/logs">gdexms Logs<small>Changes, errors and requests</small></a>
-      <a href="/config-editor/dsrqst_request.php">Requests<small>Edit requests and change status</small></a>
-      <a href="/config-editor/dscheck_check.php">dscheck Jobs<small>Edit dscheck records</small></a>
-   </nav>
+   <section id="links">
+      <h2>GDEX staff tools and documentation</h2>
+      <div class="links">
+         {% for group, items in links %}
+         <div>
+            <h3>{{ group }}</h3>
+            <ul>
+            {% for label, url, desc in items %}
+               <li><a href="{{ url }}"{% if url.startswith('http') %} target="_blank" rel="noopener"{% endif %}>{{ label }}</a><span>{{ desc }}</span></li>
+            {% endfor %}
+            </ul>
+         </div>
+         {% endfor %}
+      </div>
+   </section>
 
    <div class="scope">
       {% if show_all %}Showing <b>all specialists</b> &middot; <a href="/">Show only mine</a>
-      {% else %}Showing <b>{{ user }}</b>'s requests and jobs &middot; <a href="/?who=all">Show all specialists</a>{% endif %}
+      {% else %}Showing <b>{{ user }}</b>'s requests, jobs and update controls &middot; <a href="/?who=all">Show all specialists</a>{% endif %}
    </div>
 
    {% if error %}<div class="error">{{ error }}</div>{% endif %}
 
-   <section id="requests">
-      <h2>Data requests ({{ rqsts|length }})</h2>
-      <div class="chips">
-         {% for state, n in rcounts %}<span class="chip">{{ state }}: {{ n }}</span>{% endfor %}
-         {% if flagged %}<span class="chip warn">Need a look: {{ flagged }}</span>{% endif %}
-      </div>
+   <details class="activity" id="requests">
+      <summary><span class="title">Data requests ({{ rqsts|length }})</span>
+         <span class="chips">{% for state, n in rcounts %}<span class="chip">{{ state }}: {{ n }}</span>{% endfor %}
+         {% if flagged %}<span class="chip warn">Need a look: {{ flagged }}</span>{% endif %}</span></summary>
+      <div class="body">
       {% if rqsts %}
       <div class="table-wrap"><table>
          <thead><tr><th>Index</th>{% if show_all %}<th>Specialist</th>{% endif %}<th>User email</th><th>Dataset</th><th>Type</th><th>Requested</th><th>Size</th><th>#Files</th><th>Status</th><th>Check</th></tr></thead>
@@ -89,11 +100,13 @@
          </tbody>
       </table></div>
       {% elif not error %}<p class="empty">No data requests.</p>{% endif %}
-   </section>
+      </div>
+   </details>
 
-   <section id="checks">
-      <h2>dscheck jobs ({{ checks|length }})</h2>
-      <div class="chips">{% for state, n in ccounts %}<span class="chip">{{ state }}: {{ n }}</span>{% endfor %}</div>
+   <details class="activity" id="checks">
+      <summary><span class="title">dscheck jobs ({{ checks|length }})</span>
+         <span class="chips">{% for state, n in ccounts %}<span class="chip">{{ state }}: {{ n }}</span>{% endfor %}</span></summary>
+      <div class="body">
       {% if checks %}
       <div class="table-wrap"><table>
          <thead><tr><th>Index</th>{% if show_all %}<th>Specialist</th>{% endif %}<th>Command</th><th>Dataset</th><th>Action</th><th>Status</th><th>Since</th><th>Host(PID)</th><th>Error</th></tr></thead>
@@ -114,24 +127,55 @@
          </tbody>
       </table></div>
       {% elif not error %}<p class="empty">No dscheck jobs.</p>{% endif %}
-   </section>
-
-   <section id="links">
-      <h2>GDEX staff tools and documentation</h2>
-      <div class="links">
-         {% for group, items in links %}
-         <div>
-            <h3>{{ group }}</h3>
-            <ul>
-            {% for label, url, desc in items %}
-               <li><a href="{{ url }}"{% if url.startswith('http') %} target="_blank" rel="noopener"{% endif %}>{{ label }}</a><span>{{ desc }}</span></li>
-            {% endfor %}
-            </ul>
-         </div>
-         {% endfor %}
       </div>
-   </section>
+   </details>
+
+   <details class="activity" id="updates">
+      <summary><span class="title">dsupdt update controls ({{ updates|length }})</span>
+         <span class="chips">{% for state, n in ucounts %}<span class="chip">{{ state }}: {{ n }}</span>{% endfor %}
+         {% if overdue %}<span class="chip warn">Need a look: {{ overdue }}</span>{% endif %}</span></summary>
+      <div class="body">
+      {% if updates %}
+      <div class="table-wrap"><table>
+         <thead><tr><th>Index</th>{% if show_all %}<th>Specialist</th>{% endif %}<th>Control ID</th><th>Dataset</th><th>Action</th><th>Frequency</th><th>Status</th><th>Next run</th><th>Data updated to</th><th>Last checked</th><th>Host(PID)</th><th>Check</th></tr></thead>
+         <tbody>
+         {% for u in updates %}
+         <tr{% if u.flag %} class="flagged"{% endif %}>
+            <td class="num">{{ u.cindex }}</td>
+            {% if show_all %}<td>{{ u.specialist }}</td>{% endif %}
+            <td>{{ u.cntlid or '' }}</td>
+            <td class="nowrap">{{ u.dsid or '' }}</td>
+            <td>{{ u.action or '' }}</td>
+            <td>{{ u.frequency or '' }}</td>
+            <td>{{ u.state }}</td>
+            <td class="nowrap">{{ u.cntltime_text }}</td>
+            <td class="nowrap">{{ u.datatime_text }}</td>
+            <td class="nowrap">{{ u.checked }}</td>
+            <td class="nowrap">{{ u.where }}</td>
+            <td>{% if u.flag %}<span class="flag">{{ u.flag }}</span>{% endif %}</td>
+         </tr>
+         {% endfor %}
+         </tbody>
+      </table></div>
+      {% elif not error %}<p class="empty">No dsupdt update controls.</p>{% endif %}
+      </div>
+   </details>
+
 </main>
-<footer>gdexms {{ version }} &middot; read-only; change request status in the <a href="/config-editor/dsrqst_request.php">Requests</a> editor page.</footer>
+<footer>gdexms {{ version }} &middot; read-only; times are Mountain time; change request status in the <a href="/config-editor/dsrqst_request.php">Requests</a> editor page.</footer>
+<script>
+   // Remember which activity panels are open, in this browser only
+   (function() {
+      var KEY = 'gdexms.dashboardOpen', saved = {};
+      try { saved = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) {}
+      document.querySelectorAll('details.activity').forEach(function(d) {
+         if (saved[d.id]) d.open = true;
+         d.addEventListener('toggle', function() {
+            saved[d.id] = d.open;
+            try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch (e) {}
+         });
+      });
+   })();
+</script>
 </body>
 </html>
