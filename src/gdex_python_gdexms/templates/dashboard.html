@@ -34,6 +34,7 @@
       tr.flagged td { background: #fff6ee; }
       .flag { color: #8a3b00; font-weight: 600; }
       .error { background: #fde2e1; border: 1px solid #e0a4a0; padding: 8px 12px; border-radius: 6px; margin-bottom: 16px; }
+      .note { font-size: 13px; color: #5b6b80; margin: 0 0 8px; }
       .empty { color: #5b6b80; font-style: italic; }
       .errmsg { color: #8a1f11; }
       .links { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px 24px; }
@@ -79,6 +80,8 @@
          <span class="chips">{% for state, n in rcounts %}<span class="chip">{{ state }}: {{ n }}</span>{% endfor %}
          {% if flagged %}<span class="chip warn">Need a look: {{ flagged }}</span>{% endif %}</span></summary>
       <div class="body">
+      {% if show_all %}<p class="note">{% if show_purge %}Purge requests are shown &middot; <a href="/?who=all#requests">Hide them</a>
+      {% else %}{{ purge_hidden }} Purge request{{ '' if purge_hidden == 1 else 's' }} hidden &middot; <a href="/?who=all&amp;purge=1#requests">Show them</a>{% endif %}</p>{% endif %}
       {% if rqsts %}
       <div class="table-wrap"><table>
          <thead><tr><th>Index</th>{% if show_all %}<th>Specialist</th>{% endif %}<th>User email</th><th>Dataset</th><th>Type</th><th>Requested</th><th>Size</th><th>#Files</th><th>Status</th><th>Check</th></tr></thead>
@@ -168,8 +171,9 @@
    (function() {
       var KEY = 'gdexms.dashboardOpen', saved = {};
       try { saved = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) {}
+      var target = location.hash.slice(1);
       document.querySelectorAll('details.activity').forEach(function(d) {
-         if (saved[d.id]) d.open = true;
+         if (saved[d.id] || d.id === target) d.open = true;
          d.addEventListener('toggle', function() {
             saved[d.id] = d.open;
             try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch (e) {}

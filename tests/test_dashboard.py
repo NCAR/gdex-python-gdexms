@@ -52,6 +52,7 @@ class FakeDB:
    def query(self, sql, vals=None):
       self.sql.append((sql, vals))
       if self.fail: raise EditorDBError('no route to host')
+      if 'count(*) AS n FROM dsrqst' in sql: return [{'n': 643}]
       if 'FROM dsrqst' in sql: return [dict(r) for r in RQSTS]
       if 'FROM dscheck' in sql and "command = 'dsrqst'" in sql:
          return [{'oindex': 2, 'runhost': 'crhtc01', 'pid': 456, 'lockhost': 'casper', 'bid': 0, 'stttime': 1}]
@@ -143,12 +144,29 @@ def test_dashboard_layout(client):
    assert 'dsupdt update controls (2)' in html and 'Overdue: 1' in html and 'Running: 1' in html
    assert '<li><a href="/config-editor/dsupdt_control.php">dsupdt controls</a>' in html
    assert '<nav class="tools"' not in html and html.count('GDEX staff tools and documentation') == 1
+   # three link groups; the GDEXDB tool docs sit in the one Documentation group
+   assert [g for g, _ in __import__('gdex_python_gdexms.dashboard', fromlist=['STAFF_LINKS']).STAFF_LINKS] == \
+      ['GDEXMS tools', 'Dataset stewardship', 'Documentation']
+   assert 'GDEXDB documentation' not in html and html.index('GDEX Grid Subsetter') < html.index('gdex-docs-dsarch')
 
 
 def test_dashboard_all_specialists(client, db):
    html = client.get('/?who=all').data.decode()
    assert 'all specialists' in html and '<th>Specialist</th>' in html
-   assert db.sql[0][1] is None and 'WHERE' not in db.sql[0][0]
+   # Purge requests hidden by default, with a count and a link to show them
+   assert db.sql[0][1] is None and db.sql[0][0].count('WHERE') == 1 and "status <> 'P'" in db.sql[0][0]
+   assert '643 Purge requests hidden' in html and 'href="/?who=all&amp;purge=1#requests"' in html
+
+
+def test_dashboard_all_with_purge(client, db):
+   html = client.get('/?who=all&purge=1').data.decode()
+   assert 'WHERE' not in db.sql[0][0] and not any('count(*) AS n FROM dsrqst' in sql for sql, v in db.sql)
+   assert 'Purge requests are shown' in html and 'href="/?who=all#requests"' in html
+
+
+def test_own_view_keeps_purge(client, db):
+   html = client.get('/').data.decode()
+   assert "status <> 'P'" not in db.sql[0][0] and 'Purge request' not in html
 
 
 def test_dashboard_db_error():

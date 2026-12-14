@@ -62,8 +62,6 @@ STAFF_LINKS = [
       ('Metadata utilities man pages', GDEX + '/resources/docs/man-pages/', 'Man pages for GDEX utilities'),
       ('GDEX Grid Subsetter', GDEX + '/resources/docs/man-pages/subconv/',
        'Man page for the GDEX backend grid subsetter (subconv)'),
-   ]),
-   ('GDEXDB documentation', [
       ('dsarch', 'https://gdex-docs-dsarch.readthedocs.io/', 'Archives data files and manages the associated metadata'),
       ('dsupdt', 'https://gdex-docs-dsupdt.readthedocs.io/', 'Manages automatic dataset updates'),
       ('dsrqst', 'https://gdex-docs-dsrqst.readthedocs.io/', 'Handles user-requested customized data requests'),
@@ -163,9 +161,14 @@ def size_text(size):
    return "{:.0f} {}".format(size, unit) if unit == 'B' else "{:.1f} {}".format(size, unit)
 
 
-def load_requests(db, specialist):
+PURGE_COUNT_SQL = "SELECT count(*) AS n FROM dsrqst WHERE status = 'P'"
+
+
+def load_requests(db, specialist, purge=True):
    """Requests of the specialist (all specialists when None), with status text and flags."""
    where, vals = (" WHERE specialist = %s", [specialist]) if specialist else ('', None)
+   if not purge:      # Purge requests are done: left out of the all-specialists view by default
+      where += (" AND" if where else " WHERE") + " (status IS NULL OR status <> 'P')"
    rqsts = db.query(REQUEST_SQL.format(where), vals)
    queued = [rq['rindex'] for rq in rqsts if rq.get('status') == 'Q']
    checks, built = {}, {}
@@ -255,17 +258,23 @@ def init_dashboard(app, current_user):
       user = current_user()
       show_all = request.args.get('who') == 'all'
       specialist = None if show_all else user
+      # the all-specialists view hides Purge requests unless asked (?purge=1)
+      show_purge = not show_all or request.args.get('purge') == '1'
+      purge_hidden = 0
       rqsts, checks, updates, error = [], [], [], None
       try:
          db = app.config['GET_DB']()
          db.begin_request()
-         rqsts = load_requests(db, specialist)
+         rqsts = load_requests(db, specialist, purge=show_purge)
+         if not show_purge:
+            purge_hidden = (db.query(PURGE_COUNT_SQL) or [{}])[0].get('n') or 0
          checks = load_checks(db, specialist)
          updates = load_updates(db, specialist)
       except EditorDBError as err:
          error = "GDEXDB query failed: {}".format(err)
       return render_template('dashboard.html', user=user, name=session.get('name'),
                              signed_in='user' in session, show_all=show_all, rqsts=rqsts,
+                             show_purge=show_purge, purge_hidden=purge_hidden,
                              checks=checks, updates=updates, rcounts=counts(rqsts), ccounts=counts(checks),
                              ucounts=counts(updates), overdue=sum(1 for u in updates if u['flag']),
                              flagged=sum(1 for r in rqsts if r['flag']), error=error, links=STAFF_LINKS,
