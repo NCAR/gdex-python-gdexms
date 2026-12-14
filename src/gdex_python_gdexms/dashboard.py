@@ -30,6 +30,33 @@ CSTATUS = {
    'C': "Created", 'D': "Done", 'E': "Exit", 'F': "Finished", 'H': "Held",
    'I': "Interrupted", 'P': "Pending", 'Q': "Queueing", 'R': "Run", 'S': "Suspended",
 }
+GDEX = 'https://gdex.ucar.edu'
+# links from the "DECS Staff Tools" section of the GDEX User Dashboard (gdex.ucar.edu/dashboard/),
+# GDEX names in place of DECS/RDA; (group, [(label, url, description)])
+STAFF_LINKS = [
+   ('Dataset stewardship', [
+      ('Metadata Manager', GDEX + '/metaman/',
+       'Add and update dataset metadata, view metadata change history, enable/disable web access '
+       'to dataset files, view a file metadata summary for a dataset'),
+      ('Wagtail CMS', GDEX + '/admin/', 'Manage content for the GDEX web server'),
+      ('Website alerts (bulletins)', GDEX + '/manage-website-alerts/',
+       'How to add and remove alerts on the GDEX website'),
+      ('GDEXMS Configuration', '/config-editor/',
+       'GUI for managing GDEXDB information (dsupdt and dsrqst control records, dsarch, etc.)'),
+   ]),
+   ('Documentation', [
+      ('Dataset Maintenance', GDEX + '/resources/docs/dsmaint/', 'Guide to creating and maintaining a dataset'),
+      ('Metadata utilities man pages', GDEX + '/resources/docs/man-pages/', 'Man pages for GDEX utilities'),
+      ('GDEX Grid Subsetter', GDEX + '/resources/docs/man-pages/subconv/',
+       'Man page for the GDEX backend grid subsetter (subconv)'),
+   ]),
+   ('GDEXDB documentation', [
+      ('dsarch', 'https://gdex-docs-dsarch.readthedocs.io/', 'Archives data files and manages the associated metadata'),
+      ('dsupdt', 'https://gdex-docs-dsupdt.readthedocs.io/', 'Manages automatic dataset updates'),
+      ('dsrqst', 'https://gdex-docs-dsrqst.readthedocs.io/', 'Handles user-requested customized data requests'),
+      ('dscheck', 'https://gdex-docs-dscheck.readthedocs.io/', 'Manages delayed mode processes'),
+   ]),
+]
 OLD_ERROR_DAYS = 30
 ERRMSG_LEN = 200
 
@@ -183,5 +210,5 @@ def init_dashboard(app, current_user):
       return render_template('dashboard.html', user=user, name=session.get('name'),
                              signed_in='user' in session, show_all=show_all, rqsts=rqsts,
                              checks=checks, rcounts=counts(rqsts), ccounts=counts(checks),
-                             flagged=sum(1 for r in rqsts if r['flag']), error=error,
+                             flagged=sum(1 for r in rqsts if r['flag']), error=error, links=STAFF_LINKS,
                              version=__version__)

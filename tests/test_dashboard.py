@@ -89,6 +89,15 @@ def test_dashboard_page(client, db):
    assert 'Need a look: 2' in html and 'a@x.org' in html and 'Subset Data' in html
    assert 'x' * 200 + '...' in html and 'x' * 201 not in html
    assert 'href="/config-editor/"' in html and 'href="/metrics/"' in html
+   for url in ('https://gdex.ucar.edu/metaman/', 'https://gdex.ucar.edu/admin/', 'https://gdex.ucar.edu/manage-website-alerts/',
+               'https://gdex.ucar.edu/resources/docs/dsmaint/',
+               'https://gdex.ucar.edu/resources/docs/man-pages/', 'https://gdex.ucar.edu/resources/docs/man-pages/subconv/',
+               'https://gdex-docs-dsarch.readthedocs.io/', 'https://gdex-docs-dsupdt.readthedocs.io/',
+               'https://gdex-docs-dsrqst.readthedocs.io/', 'https://gdex-docs-dscheck.readthedocs.io/'):
+      assert 'href="{}" target="_blank" rel="noopener"'.format(url) in html
+   assert 'DECS' not in html and 'GDEX Grid Subsetter' in html
+   assert 'rda_pg_config' not in html and 'RDAMS' not in html
+   assert '<li><a href="/config-editor/">GDEXMS Configuration</a>' in html
    user_queries = [vals for sql, vals in db.sql if 'specialist = %s' in sql]
    assert user_queries == [['zji'], ['zji']]
    assert any("otype <> 'P'" in sql for sql, vals in db.sql)    # partition jobs left out
