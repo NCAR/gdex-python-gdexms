@@ -32,6 +32,12 @@
       .error { background: #fde2e1; border: 1px solid #e0a4a0; padding: 8px 12px; border-radius: 6px; margin-bottom: 16px; }
       .empty { color: #5b6b80; font-style: italic; }
       .errmsg { color: #8a1f11; }
+      .links { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px 24px; }
+      .links h3 { font-size: 14px; margin: 4px 0 6px; color: #5b6b80; font-weight: 600; }
+      .links ul { list-style: none; margin: 0; padding: 0; }
+      .links li { margin: 0 0 8px; font-size: 13px; }
+      .links li a { font-weight: 600; color: #1a4fa0; }
+      .links li span { display: block; color: #5b6b80; }
       footer { color: #5b6b80; font-size: 12px; padding: 0 24px 16px; }
    </style>
 </head>
@@ -42,7 +48,7 @@
 </header>
 <main>
    <nav class="tools" aria-label="GDEX staff tools">
-      <a href="/config-editor/">GDEXMS Editor<small>GDEXDB configuration tables</small></a>
+      <a href="/config-editor/">GDEXMS Configuration<small>GDEXDB configuration tables</small></a>
       <a href="/metrics/">Usage Metrics<small>Web, order, TDS, OSDF, AWS and more</small></a>
       <a href="/logs">gdexms Logs<small>Changes, errors and requests</small></a>
       <a href="/config-editor/dsrqst_request.php">Requests<small>Edit requests and change status</small></a>
@@ -108,6 +114,22 @@
          </tbody>
       </table></div>
       {% elif not error %}<p class="empty">No dscheck jobs.</p>{% endif %}
+   </section>
+
+   <section id="links">
+      <h2>GDEX staff tools and documentation</h2>
+      <div class="links">
+         {% for group, items in links %}
+         <div>
+            <h3>{{ group }}</h3>
+            <ul>
+            {% for label, url, desc in items %}
+               <li><a href="{{ url }}"{% if url.startswith('http') %} target="_blank" rel="noopener"{% endif %}>{{ label }}</a><span>{{ desc }}</span></li>
+            {% endfor %}
+            </ul>
+         </div>
+         {% endfor %}
+      </div>
    </section>
 </main>
 <footer>gdexms {{ version }} &middot; read-only; change request status in the <a href="/config-editor/dsrqst_request.php">Requests</a> editor page.</footer>
