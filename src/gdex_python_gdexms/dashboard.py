@@ -365,7 +365,9 @@ def init_dashboard(app, current_user):
          updates = load_updates(db, specialist)
       except EditorDBError as err:
          error = "GDEXDB query failed: {}".format(err)
-      return render_template('dashboard.html', user=user, name=session.get('name'),
+      asof = datetime.datetime.now(TZ).strftime('%Y-%m-%d %H:%M:%S %Z')
+      query = request.query_string.decode()
+      return render_template('dashboard.html', asof=asof, refresh_url='/' + ('?' + query if query else ''), user=user, name=session.get('name'),
                              signed_in='user' in session, show_all=show_all, rqsts=rqsts,
                              show_purge=show_purge, purge_hidden=purge_hidden,
                              checks=checks, updates=updates, rcounts=counts(rqsts), ccounts=counts(checks),

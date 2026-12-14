@@ -189,6 +189,16 @@ def test_dashboard_gdex_header_footer(client):
       assert client.get(path).status_code == 200, path
 
 
+def test_dashboard_refresh_and_asof(client):
+   import re
+   html = client.get('/').data.decode()
+   assert re.search(r'As of \d{4}-\d\d-\d\d \d\d:\d\d:\d\d M[SD]T', html)
+   assert '<a class="refresh" href="/"' in html
+   # Refresh keeps the current view
+   html = client.get('/?who=all&purge=1').data.decode()
+   assert '<a class="refresh" href="/?who=all&amp;purge=1"' in html
+
+
 def test_dashboard_all_specialists(client, db):
    html = client.get('/?who=all').data.decode()
    assert 'all specialists' in html and '<th>Specialist</th>' in html
