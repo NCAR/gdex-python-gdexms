@@ -18,6 +18,7 @@ the ExternalSecret in the Helm chart (helm/gdexms):
 import os
 import secrets
 import socket
+import time
 from pathlib import Path
 
 from flask import Flask, Response, abort, jsonify, redirect, render_template, request, send_from_directory, session
@@ -77,6 +78,12 @@ def create_app(test_config=None):
    # callback URL is https://<fqdn>/auth/callback
    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
    current_user = init_auth(app)
+
+   @app.context_processor
+   def gdex_site():
+      # copyright year in the GDEX site footer (templates/_gdex_footer.html)
+      return {'gdex_year': time.strftime('%Y')}
+
    init_logs(app)
    init_dashboard(app, current_user)
 

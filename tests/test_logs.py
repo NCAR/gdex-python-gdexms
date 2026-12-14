@@ -54,6 +54,8 @@ def test_logs_page_queries_loki():
    r = c.get('/logs?range=7d&kind=changes&person=ZJI&text=dscheck&limit=500')
    assert r.status_code == 200
    assert b'gdexms zji: update dssdb.dscheck' in r.data and b'&lt;b&gt;' in r.data       # escaped
+   assert b'class="gdex-header"' in r.data and b'class="gdex-footer"' in r.data           # GDEX site chrome
+   assert b'name="viewport"' in r.data                                                    # mobile breakpoint applies
    url, tok, params = calls[0]
    assert url == 'https://grafana.k8s.ucar.edu/api/datasources/proxy/uid/loki-rda/loki/api/v1/query_range'
    assert tok == 'tok' and params['limit'] == 500 and params['direction'] == 'backward'

@@ -6,11 +6,12 @@
    <title>GDEX Staff Dashboard</title>
    <style>
       body { font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; margin: 0; color: #1d2733; background: #f5f7fa; }
-      header { background: #011837; color: #fff; padding: 12px 24px; display: flex; align-items: baseline; gap: 24px; flex-wrap: wrap; }
-      header h1 { font-size: 20px; margin: 0; font-weight: 600; }
-      header .user { margin-left: auto; font-size: 14px; }
-      header a { color: #cfe0ff; }
-      main { padding: 16px 24px 40px; max-width: 1400px; }
+      .pagebar { background: #011837; color: #fff; }
+      .pagebar .gdex-wrap { padding-top: 12px; padding-bottom: 12px; display: flex; align-items: baseline; gap: 24px; flex-wrap: wrap; }
+      .pagebar h1 { font-size: 20px; margin: 0; font-weight: 600; }
+      .pagebar .user { margin-left: auto; font-size: 14px; }
+      .pagebar a { color: #cfe0ff; }
+      main.gdex-wrap { padding-top: 16px; padding-bottom: 16px; }
       section { background: #fff; border: 1px solid #d8dfe8; border-radius: 6px; padding: 12px 16px; margin-bottom: 20px; }
       section h2 { font-size: 17px; margin: 0 0 8px; }
       .scope { font-size: 14px; margin: 0 0 12px; }
@@ -34,6 +35,7 @@
       tr.flagged td { background: #fff6ee; }
       .flag { color: #8a3b00; font-weight: 600; }
       .error { background: #fde2e1; border: 1px solid #e0a4a0; padding: 8px 12px; border-radius: 6px; margin-bottom: 16px; }
+      .note { font-size: 13px; color: #5b6b80; margin: 0 0 8px; }
       .empty { color: #5b6b80; font-style: italic; }
       .errmsg { color: #8a1f11; }
       .links { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px 24px; }
@@ -42,15 +44,18 @@
       .links li { margin: 0 0 8px; font-size: 13px; }
       .links li a { font-weight: 600; color: #1a4fa0; }
       .links li span { display: block; color: #5b6b80; }
-      footer { color: #5b6b80; font-size: 12px; padding: 0 24px 16px; }
+      .pagefoot { color: #5b6b80; font-size: 12px; margin-top: 0; }
    </style>
+   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap">
+   <link rel="stylesheet" href="{{ url_for('static_files', folder='css', filename='gdex_site.css') }}">
 </head>
 <body>
-<header>
+{% include '_gdex_header.html' %}
+<div class="pagebar"><div class="gdex-wrap">
    <h1>GDEX Staff Dashboard</h1>
-   <span class="user">{{ name or user }}{% if signed_in %} &middot; <a href="/logout">Sign out</a>{% endif %}</span>
-</header>
-<main>
+   <span class="user">{{ name or user }}</span>
+</div></div>
+<main class="gdex-wrap">
    <section id="links">
       <h2>GDEX staff tools and documentation</h2>
       <div class="links">
@@ -79,6 +84,8 @@
          <span class="chips">{% for state, n in rcounts %}<span class="chip">{{ state }}: {{ n }}</span>{% endfor %}
          {% if flagged %}<span class="chip warn">Need a look: {{ flagged }}</span>{% endif %}</span></summary>
       <div class="body">
+      {% if show_all %}<p class="note">{% if show_purge %}Purge requests are shown &middot; <a href="/?who=all#requests">Hide them</a>
+      {% else %}{{ purge_hidden }} Purge request{{ '' if purge_hidden == 1 else 's' }} hidden &middot; <a href="/?who=all&amp;purge=1#requests">Show them</a>{% endif %}</p>{% endif %}
       {% if rqsts %}
       <div class="table-wrap"><table>
          <thead><tr><th>Index</th>{% if show_all %}<th>Specialist</th>{% endif %}<th>User email</th><th>Dataset</th><th>Type</th><th>Requested</th><th>Size</th><th>#Files</th><th>Status</th><th>Check</th></tr></thead>
@@ -161,15 +168,17 @@
       </div>
    </details>
 
+   <p class="pagefoot">gdexms {{ version }} &middot; read-only; times are Mountain time; change request status in the <a href="/config-editor/dsrqst_request.php">Requests</a> editor page.</p>
 </main>
-<footer>gdexms {{ version }} &middot; read-only; times are Mountain time; change request status in the <a href="/config-editor/dsrqst_request.php">Requests</a> editor page.</footer>
+{% include '_gdex_footer.html' %}
 <script>
    // Remember which activity panels are open, in this browser only
    (function() {
       var KEY = 'gdexms.dashboardOpen', saved = {};
       try { saved = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) {}
+      var target = location.hash.slice(1);
       document.querySelectorAll('details.activity').forEach(function(d) {
-         if (saved[d.id]) d.open = true;
+         if (saved[d.id] || d.id === target) d.open = true;
          d.addEventListener('toggle', function() {
             saved[d.id] = d.open;
             try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch (e) {}
