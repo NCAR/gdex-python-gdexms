@@ -284,6 +284,22 @@ def test_change_status_refused(db):
    assert 'changed meanwhile' in change_status(db, 5, 'O', 'zji') and len(db.writes) == 1
 
 
+def test_hold_queued_only_while_idle(db):
+   # a builder may take the queued request (set pid) between the read and the update:
+   # the update then matches no row and nothing is held
+   db.rqst = rqst(status='Q', pid=0)
+   assert 'from Queue to Hold' in change_status(db, 5, 'Q', 'zji')
+   assert db.writes[0] == ('UPDATE dsrqst SET status = %s WHERE rindex = %s AND status = %s AND (pid IS NULL OR pid = 0)',
+                           ['H', 5, 'Q'])
+   assert db.logged[0].endswith("AND (pid IS NULL OR pid = 0) ['H', 5, 'Q'] (1 row(s))")
+   db.writes, db.rows_changed = [], 0
+   assert 'changed meanwhile' in change_status(db, 5, 'Q', 'zji') and len(db.writes) == 1
+   # other states keep the plain status condition
+   db.writes, db.rows_changed, db.rqst = [], 1, rqst(status='O')
+   change_status(db, 5, 'O', 'zji')
+   assert 'pid' not in db.writes[0][0]
+
+
 def test_status_buttons_on_page(client):
    html = client.get('/').data.decode()
    assert 'action="/requests/1/status"' in html and '>Put back to Queue</button>' in html

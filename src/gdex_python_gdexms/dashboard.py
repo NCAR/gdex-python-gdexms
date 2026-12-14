@@ -277,6 +277,8 @@ def counts(rows):
 RQST_ONE_SQL = "SELECT rindex, dsid, email, status, pid, fcount, ptcount FROM dsrqst WHERE rindex = %s"
 ONLINE_COUNT_SQL = "SELECT count(*) AS n FROM wfrqst WHERE rindex = %s AND status = 'O'"
 SET_STATUS_SQL = "UPDATE dsrqst SET status = %s WHERE rindex = %s AND status = %s"
+# a queued request is held only while no process is building it (a builder may start in between)
+IDLE_COND = " AND (pid IS NULL OR pid = 0)"
 REQUEUE_PARTS_SQL = "UPDATE ptrqst SET status = 'Q' WHERE rindex = %s AND status = 'E'"
 
 
@@ -295,9 +297,10 @@ def change_status(db, rindex, shown, user):
    if ostat == 'H' and rq.get('fcount'):
       all_online = (db.query_one(ONLINE_COUNT_SQL, [rindex]) or {}).get('n') == rq['fcount']
    nstat = new_status(rq, all_online)
+   sqlstr = SET_STATUS_SQL + (IDLE_COND if ostat == 'Q' else '')
    with db.transaction():
-      count = db.execute(SET_STATUS_SQL, [nstat, rindex, ostat])
-      log_change(db, user, SET_STATUS_SQL, [nstat, rindex, ostat], count)
+      count = db.execute(sqlstr, [nstat, rindex, ostat])
+      log_change(db, user, sqlstr, [nstat, rindex, ostat], count)
       if count and ostat == 'E' and nstat == 'Q' and (rq.get('ptcount') or 0) > 1:
          log_change(db, user, REQUEUE_PARTS_SQL, [rindex], db.execute(REQUEUE_PARTS_SQL, [rindex]))
    if not count:
