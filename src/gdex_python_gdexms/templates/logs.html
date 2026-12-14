@@ -4,7 +4,8 @@
    <meta http-equiv="Content-type" content="text/html;charset=UTF-8" />
    <title>GDEXMS Logs</title>
    <style type="text/css">
-      body { font-family: Arial, Helvetica, sans-serif; font-size: 13px; color: #011837; margin: 8px 12px; }
+      body { font-family: Arial, Helvetica, sans-serif; font-size: 13px; color: #011837; margin: 0; }
+      main.gdex-wrap { padding-top: 12px; padding-bottom: 12px; }
       h2 { margin: 4px 0 8px 0; font-size: 16px; }
       form { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: end; margin-bottom: 8px; }
       label { display: flex; flex-direction: column; font-weight: bold; gap: 2px; }
@@ -19,8 +20,12 @@
       tr.stderr td.line { color: #7a1d14; }
       code { background: #eef2f7; padding: 0 3px; }
    </style>
+   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap">
+   <link rel="stylesheet" href="{{ url_for('static_files', folder='css', filename='gdex_site.css') }}">
 </head>
 <body>
+{% include '_gdex_header.html' %}
+<main class="gdex-wrap">
    <h2>gdexms logs</h2>
    <form method="get" action="logs">
       <label>Time range
@@ -61,5 +66,7 @@
    {% else %}
    <div class="note">No log lines match.</div>
    {% endif %}
+</main>
+{% include '_gdex_footer.html' %}
 </body>
 </html>

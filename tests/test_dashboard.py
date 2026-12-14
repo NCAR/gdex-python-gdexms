@@ -150,6 +150,19 @@ def test_dashboard_layout(client):
    assert 'GDEXDB documentation' not in html and html.index('GDEX Grid Subsetter') < html.index('gdex-docs-dsarch')
 
 
+def test_dashboard_gdex_header_footer(client):
+   html = client.get('/').data.decode()
+   # the gdex.ucar.edu header and footer wrap the page
+   assert html.index('class="gdex-header"') < html.index('<h1>GDEX Staff Dashboard') < html.index('class="gdex-footer"')
+   assert 'Geoscience Data Exchange (GDEX)' in html and 'href="https://gdex.ucar.edu/dashboard/"' in html
+   assert 'action="https://gdex.ucar.edu/gsearch/dataset-search/"' in html
+   assert 'UCAR</li>' in html and 'Sponsored by U.S. NSF' in html and 'U.S. National Science Foundation' in html
+   assert '/config-editor/css/gdex_site.css' in html and '/config-editor/images/gdex/logo-ncar.png' in html
+   for path in ('/config-editor/css/gdex_site.css', '/config-editor/images/gdex/logo-ncar.png',
+                '/config-editor/images/gdex/nsf-logo.png', '/config-editor/images/gdex/coretrustseal.png'):
+      assert client.get(path).status_code == 200, path
+
+
 def test_dashboard_all_specialists(client, db):
    html = client.get('/?who=all').data.decode()
    assert 'all specialists' in html and '<th>Specialist</th>' in html
