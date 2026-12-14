@@ -5,8 +5,10 @@ import datetime
 import pytest
 
 from gdex_python_gdexms.app import create_app
-from gdex_python_gdexms.dashboard import (built_percent, load_updates, request_flag, size_text, status_name,
-                                          status_text, update_state)
+from contextlib import contextmanager
+
+from gdex_python_gdexms.dashboard import (built_percent, change_status, load_updates, new_status, request_flag,
+                                          size_text, status_action, status_name, status_text, update_state)
 from gdex_python_gdexms.editor.db import EditorDBError
 
 TODAY = datetime.date.today()
@@ -42,9 +44,33 @@ UPDATES = [
 
 
 class FakeDB:
+   MSGLOG = 0
+
    def __init__(self, fail=False):
       self.fail = fail
       self.sql = []
+      self.writes = []       # (sql, vals) of execute()
+      self.logged = []       # pglog lines
+      self.rqst = None       # the dsrqst row query_one() returns
+      self.online = 0        # wfrqst online files
+      self.rows_changed = 1  # what an UPDATE dsrqst reports
+
+   @contextmanager
+   def transaction(self):
+      yield self
+
+   def pglog(self, msg, logact=None):
+      self.logged.append(msg)
+
+   def query_one(self, sql, vals=None):
+      self.sql.append((sql, vals))
+      if self.fail: raise EditorDBError('no route to host')
+      if 'FROM wfrqst' in sql: return {'n': self.online}
+      return dict(self.rqst) if self.rqst else None
+
+   def execute(self, sql, vals=None):
+      self.writes.append((sql, vals))
+      return self.rows_changed if 'dsrqst' in sql else 3
 
    def begin_request(self):
       pass
@@ -208,3 +234,104 @@ def test_old_urls_redirect_before_sign_in():
    assert c.get('/dsarch_webfile.php').location == '/config-editor/dsarch_webfile.php'
    assert c.get('/config-editor/dsarch_webfile.php').location.startswith('/login?next=/config-editor/dsarch_webfile.php')
    assert c.get('/').location.startswith('/login?next=/')
+
+
+def test_status_actions():
+   # ckrqst.php links: none while the request is being built, none for Purge
+   assert status_action({'status': 'O'}) == 'Hold request' and status_action({'status': 'W'}) == 'Grant request'
+   assert status_action({'status': 'E'}) == 'Put back to Queue' and status_action({'status': 'H'}) == 'Unhold request'
+   assert status_action({'status': 'Q', 'pid': 0}) == 'Hold request' and status_action({'status': 'Q', 'pid': 5}) == ''
+   assert status_action({'status': 'P'}) == ''
+   # csrqst.php transitions
+   assert new_status({'status': 'O'}, False) == 'H' and new_status({'status': 'Q'}, False) == 'H'
+   assert new_status({'status': 'E'}, False) == 'Q' and new_status({'status': 'W'}, False) == 'Q'
+   assert new_status({'status': 'H'}, True) == 'O' and new_status({'status': 'H'}, False) == 'Q'
+   assert new_status({'status': 'P'}, True) is None
+
+
+def rqst(**kw):
+   rec = {'rindex': 5, 'dsid': 'd633000', 'email': 'A@X.ORG', 'status': 'E', 'pid': 0, 'fcount': 4, 'ptcount': 3}
+   rec.update(kw)
+   return rec
+
+
+def test_change_status_requeue_error(db):
+   db.rqst = rqst()
+   msg = change_status(db, 5, 'E', 'zji')
+   assert msg.startswith('Request 5 of d633000 for a@x.org: status changed from Error to Queue.')
+   assert db.writes[0] == ('UPDATE dsrqst SET status = %s WHERE rindex = %s AND status = %s', ['Q', 5, 'E'])
+   # errored partitions go back to the queue too, and both changes are logged for the Logs page
+   assert "UPDATE ptrqst SET status = 'Q'" in db.writes[1][0] and db.writes[1][1] == [5]
+   assert db.logged[0] == "gdexms zji: UPDATE dsrqst SET status = %s WHERE rindex = %s AND status = %s ['Q', 5, 'E'] (1 row(s))"
+   assert db.logged[1].startswith("gdexms zji: UPDATE ptrqst") and db.logged[1].endswith('(3 row(s))')
+
+
+def test_change_status_unhold(db):
+   db.rqst, db.online = rqst(status='H'), 4
+   assert 'from Hold to Online' in change_status(db, 5, 'H', 'zji')
+   db.writes, db.online = [], 2
+   assert 'from Hold to Queue' in change_status(db, 5, 'H', 'zji') and len(db.writes) == 1
+
+
+def test_change_status_refused(db):
+   db.rqst = rqst(status='Q', pid=77)          # being built
+   assert 'is now Process; its status was not changed' in change_status(db, 5, 'Q', 'zji') and not db.writes
+   db.rqst = rqst(status='O')                  # the page showed another status
+   assert 'is now Online; its status was not changed' in change_status(db, 5, 'E', 'zji') and not db.writes
+   db.rqst = None
+   assert change_status(db, 5, 'E', 'zji') == 'Request 5 no longer exists.'
+   db.rqst, db.rows_changed = rqst(status='O'), 0   # changed between the read and the update
+   assert 'changed meanwhile' in change_status(db, 5, 'O', 'zji') and len(db.writes) == 1
+
+
+def test_hold_queued_only_while_idle(db):
+   # a builder may take the queued request (set pid) between the read and the update:
+   # the update then matches no row and nothing is held
+   db.rqst = rqst(status='Q', pid=0)
+   assert 'from Queue to Hold' in change_status(db, 5, 'Q', 'zji')
+   assert db.writes[0] == ('UPDATE dsrqst SET status = %s WHERE rindex = %s AND status = %s AND (pid IS NULL OR pid = 0)',
+                           ['H', 5, 'Q'])
+   assert db.logged[0].endswith("AND (pid IS NULL OR pid = 0) ['H', 5, 'Q'] (1 row(s))")
+   db.writes, db.rows_changed = [], 0
+   assert 'changed meanwhile' in change_status(db, 5, 'Q', 'zji') and len(db.writes) == 1
+   # other states keep the plain status condition
+   db.writes, db.rows_changed, db.rqst = [], 1, rqst(status='O')
+   change_status(db, 5, 'O', 'zji')
+   assert 'pid' not in db.writes[0][0]
+
+
+def test_status_buttons_on_page(client):
+   html = client.get('/').data.decode()
+   assert 'action="/requests/1/status"' in html and '>Put back to Queue</button>' in html
+   assert 'action="/requests/3/status"' in html and '>Hold request</button>' in html
+   assert 'action="/requests/2/status"' not in html            # being built: no button
+   assert 'name="who"' not in client.get('/').data.decode()
+   html = client.get('/?who=all&purge=1').data.decode()
+   assert '<input type="hidden" name="who" value="all">' in html and '<input type="hidden" name="purge" value="1">' in html
+
+
+def test_status_change_route(client, db):
+   db.rqst = rqst(status='O')
+   r = client.post('/requests/5/status', data={'status': 'O', 'who': 'all', 'purge': '1'})
+   assert r.status_code == 302 and r.headers['Location'] == '/?who=all&purge=1#requests'
+   assert db.writes[0][1] == ['H', 5, 'O']
+   html = client.get('/').data.decode()
+   assert '<div class="done">Request 5 of d633000 for a@x.org: status changed from Online to Hold.' in html
+   # back to the own view; values other than who=all/purge=1 are dropped
+   r = client.post('/requests/5/status', data={'status': 'H', 'who': 'x"'})
+   assert r.headers['Location'] == '/#requests'
+
+
+def test_status_change_checks_origin(client, db):
+   db.rqst = rqst(status='O')
+   r = client.post('/requests/5/status', data={'status': 'O'}, headers={'Origin': 'https://evil.example'})
+   assert r.status_code == 403 and not db.writes
+   r = client.post('/requests/5/status', data={'status': 'O'}, headers={'Origin': 'http://localhost'})
+   assert r.status_code == 302 and db.writes
+
+
+def test_status_change_db_error(client, db):
+   db.fail = True
+   client.post('/requests/5/status', data={'status': 'O'})
+   db.fail = False
+   assert '<div class="error">Request 5: status change failed: no route to host</div>' in client.get('/').data.decode()

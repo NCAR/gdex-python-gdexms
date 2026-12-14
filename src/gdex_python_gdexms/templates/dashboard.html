@@ -35,6 +35,10 @@
       tr.flagged td { background: #fff6ee; }
       .flag { color: #8a3b00; font-weight: 600; }
       .error { background: #fde2e1; border: 1px solid #e0a4a0; padding: 8px 12px; border-radius: 6px; margin-bottom: 16px; }
+      .done { background: #e6f4ea; border: 1px solid #9ccfa8; padding: 8px 12px; border-radius: 6px; margin-bottom: 16px; }
+      form.rstat { display: inline; margin-left: 6px; }
+      form.rstat button { font-size: 12px; padding: 1px 8px; color: #1a4fa0; background: #fff; border: 1px solid #1a4fa0; border-radius: 10px; cursor: pointer; }
+      form.rstat button:hover { background: #eef2f7; }
       .note { font-size: 13px; color: #5b6b80; margin: 0 0 8px; }
       .empty { color: #5b6b80; font-style: italic; }
       .errmsg { color: #8a1f11; }
@@ -78,6 +82,7 @@
    </div>
 
    {% if error %}<div class="error">{{ error }}</div>{% endif %}
+   {% for cat, msg in get_flashed_messages(with_categories=true) %}<div class="{{ 'error' if cat == 'error' else 'done' }}">{{ msg }}</div>{% endfor %}
 
    <details class="activity" id="requests">
       <summary><span class="title">Data requests ({{ rqsts|length }})</span>
@@ -100,7 +105,14 @@
             <td class="nowrap">{{ r.requested }}</td>
             <td class="num">{{ r.size }}</td>
             <td class="num">{{ r.fcount or '' }}</td>
-            <td>{{ r.status_text }}</td>
+            <td>{{ r.status_text }}{% if r.action %}
+               <form class="rstat" method="post" action="/requests/{{ r.rindex }}/status"
+                     onsubmit="return confirm('{{ r.action }} {{ r.rindex }} of {{ r.dsid }}?')">
+                  <input type="hidden" name="status" value="{{ r.status }}">
+                  {% if show_all %}<input type="hidden" name="who" value="all">{% endif %}
+                  {% if show_all and show_purge %}<input type="hidden" name="purge" value="1">{% endif %}
+                  <button type="submit">{{ r.action }}</button>
+               </form>{% endif %}</td>
             <td>{% if r.flag %}<span class="flag">{{ r.flag }}</span>{% endif %}</td>
          </tr>
          {% endfor %}
@@ -168,7 +180,7 @@
       </div>
    </details>
 
-   <p class="pagefoot">gdexms {{ version }} &middot; read-only; times are Mountain time; change request status in the <a href="/config-editor/dsrqst_request.php">Requests</a> editor page.</p>
+   <p class="pagefoot">gdexms {{ version }} &middot; times are Mountain time; the request buttons change a request's status as the GDEX User Dashboard did; edit other fields in the <a href="/config-editor/dsrqst_request.php">Requests</a> editor page.</p>
 </main>
 {% include '_gdex_footer.html' %}
 <script>
