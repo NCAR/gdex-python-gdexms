@@ -1,15 +1,16 @@
 """GDEX Staff Dashboard: the page at / of gdexms.
 
-Read-only summaries for a specialist: their data requests (a port of the status text of
-rda-utility-programs php/ckrqst.php, without its status-change links, which stay in the
-editor), their dscheck jobs and their dsupdt update controls, plus links to the GDEX staff
-tools.
+Summaries for a specialist: their data requests (a port of the status text of
+rda-web-interface php/ckrqst.php, with its status-change links: php/csrqst.php), their
+dscheck jobs and their dsupdt update controls, plus links to the GDEX staff tools.
+Changing a request's status is the page's only write.
 """
 
 import datetime
+from urllib.parse import urlencode, urlsplit
 from zoneinfo import ZoneInfo
 
-from flask import render_template, request, session
+from flask import abort, flash, redirect, render_template, request, session
 
 from . import __version__
 from .editor.db import EditorDBError
@@ -141,6 +142,28 @@ def status_text(rq, ck=None, built=None):
    return note
 
 
+# status-change actions of ckrqst.php build_rstat() (shown to specialists): status -> button label
+STATUS_ACTIONS = {'O': "Hold request", 'W': "Grant request", 'E': "Put back to Queue",
+                  'H': "Unhold request", 'Q': "Hold request"}
+
+
+def status_action(rq):
+   """The ckrqst.php status-change link label for rq, or '' (none for a request being built)."""
+   rstat = rq.get('status')
+   if rstat == 'Q' and rq.get('pid'): return ''
+   return STATUS_ACTIONS.get(rstat, '')
+
+
+def new_status(rq, all_online):
+   """csrqst.php change_request_status(): Queue/Online -> Hold; Error/Not Online/Wait -> Queue;
+   Hold -> Online when every file of the request is built and online, else Queue. None: no change."""
+   rstat = rq.get('status')
+   if rstat in ('Q', 'O'): return 'H'
+   if rstat in ('E', 'N', 'W'): return 'Q'
+   if rstat == 'H': return 'O' if all_online else 'Q'
+   return None
+
+
 def request_flag(rq, today):
    """A short warning for requests that need a look, or ''."""
    rstat = rq.get('status')
@@ -183,6 +206,7 @@ def load_requests(db, specialist, purge=True):
       rq['state'] = status_name(rq.get('status'), rq.get('pid'), bool(rq.get('location')))
       rq['status_text'] = status_text(rq, checks.get(rq['rindex']), built.get(rq['rindex']))
       rq['flag'] = request_flag(rq, today)
+      rq['action'] = status_action(rq)
       rq['size'] = size_text(rq.get('size_request'))
       rq['requested'] = ' '.join(str(rq[k]) for k in ('date_rqst', 'time_rqst') if rq.get(k))
    return rqsts
@@ -250,8 +274,74 @@ def counts(rows):
    return sorted(tally.items(), key=lambda kv: -kv[1])
 
 
+RQST_ONE_SQL = "SELECT rindex, dsid, email, status, pid, fcount, ptcount FROM dsrqst WHERE rindex = %s"
+ONLINE_COUNT_SQL = "SELECT count(*) AS n FROM wfrqst WHERE rindex = %s AND status = 'O'"
+SET_STATUS_SQL = "UPDATE dsrqst SET status = %s WHERE rindex = %s AND status = %s"
+REQUEUE_PARTS_SQL = "UPDATE ptrqst SET status = 'Q' WHERE rindex = %s AND status = 'E'"
+
+
+def change_status(db, rindex, shown, user):
+   """Change the status of request rindex as csrqst.php does; returns the message to show.
+
+   shown is the status the page showed: the change is refused if the request has moved on
+   since (or is being built), so a stale page cannot hold or requeue the wrong state."""
+   rq = db.query_one(RQST_ONE_SQL, [rindex])
+   if not rq: return "Request {} no longer exists.".format(rindex)
+   ostat = rq.get('status')
+   oname = status_name(ostat, rq.get('pid'))
+   if ostat != shown or not status_action(rq):
+      return "Request {} is now {}; its status was not changed. Reload to see it.".format(rindex, oname)
+   all_online = False
+   if ostat == 'H' and rq.get('fcount'):
+      all_online = (db.query_one(ONLINE_COUNT_SQL, [rindex]) or {}).get('n') == rq['fcount']
+   nstat = new_status(rq, all_online)
+   with db.transaction():
+      count = db.execute(SET_STATUS_SQL, [nstat, rindex, ostat])
+      log_change(db, user, SET_STATUS_SQL, [nstat, rindex, ostat], count)
+      if count and ostat == 'E' and nstat == 'Q' and (rq.get('ptcount') or 0) > 1:
+         log_change(db, user, REQUEUE_PARTS_SQL, [rindex], db.execute(REQUEUE_PARTS_SQL, [rindex]))
+   if not count:
+      return "Request {} changed meanwhile; its status was not changed. Reload to see it.".format(rindex)
+   msg = "Request {} of {} for {}: status changed from {} to {}.".format(
+      rindex, rq.get('dsid'), (rq.get('email') or '').lower(), oname, RSTATUS[nstat])
+   if nstat == 'Q':
+      msg += " An email notice will be sent to you and the user when the requested data are ready."
+   elif nstat == 'H':
+      msg += " Unhold it to change the status back."
+   return msg
+
+
+def log_change(db, user, sqlstr, vals, count):
+   """Record the change in the log as the editor does (editor.edit log_change), for the Logs page."""
+   pglog = getattr(db, 'pglog', None)
+   if pglog:
+      pglog('gdexms {}: {} {} ({} row(s))'.format(user or '?', ' '.join(sqlstr.split()), vals, count),
+            getattr(db, 'MSGLOG', 0))
+
+
+def same_origin():
+   """A POST from this site: its Origin (or Referer) host is this host. Browsers send Origin
+   on POSTs; the session cookie is SameSite=Lax as well."""
+   source = request.headers.get('Origin') or request.headers.get('Referer')
+   return not source or urlsplit(source).netloc == request.host
+
+
 def init_dashboard(app, current_user):
-   """Register the dashboard at / on app."""
+   """Register the dashboard at / and its request status change on app."""
+
+   @app.post('/requests/<int:rindex>/status')
+   def request_status(rindex):
+      if not same_origin(): abort(403)
+      shown = request.form.get('status', '')
+      back = {k: v for k, v in (('who', request.form.get('who')), ('purge', request.form.get('purge')))
+              if v in ('all', '1')}
+      try:
+         db = app.config['GET_DB']()
+         db.begin_request()
+         flash(change_status(db, rindex, shown, current_user()))
+      except EditorDBError as err:
+         flash("Request {}: status change failed: {}".format(rindex, err), 'error')
+      return redirect('/' + ('?' + urlencode(back) if back else '') + '#requests')
 
    @app.get('/')
    def dashboard():
