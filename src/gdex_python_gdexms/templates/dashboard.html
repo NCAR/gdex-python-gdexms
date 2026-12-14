@@ -14,7 +14,10 @@
       main.gdex-wrap { padding-top: 16px; padding-bottom: 16px; }
       section { background: #fff; border: 1px solid #d8dfe8; border-radius: 6px; padding: 12px 16px; margin-bottom: 20px; }
       section h2 { font-size: 17px; margin: 0 0 8px; }
-      .scope { font-size: 14px; margin: 0 0 12px; }
+      .scope { font-size: 14px; margin: 0 0 12px; display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; }
+      .scope .asof { margin-left: auto; color: #5b6b80; font-size: 13px; }
+      a.refresh { font-size: 13px; padding: 2px 12px; color: #fff; background: #0057C2; border-radius: 12px; text-decoration: none; }
+      a.refresh:hover { background: #00357A; }
       details.activity { background: #fff; border: 1px solid #d8dfe8; border-radius: 6px; margin-bottom: 12px; }
       details.activity > summary { cursor: pointer; padding: 10px 16px; list-style: none; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
       details.activity > summary::-webkit-details-marker { display: none; }
@@ -77,8 +80,10 @@
    </section>
 
    <div class="scope">
-      {% if show_all %}Showing <b>all specialists</b> &middot; <a href="/">Show only mine</a>
-      {% else %}Showing <b>{{ user }}</b>'s requests, jobs and update controls &middot; <a href="/?who=all">Show all specialists</a>{% endif %}
+      <span>{% if show_all %}Showing <b>all specialists</b> &middot; <a href="/">Show only mine</a>
+      {% else %}Showing <b>{{ user }}</b>'s requests, jobs and update controls &middot; <a href="/?who=all">Show all specialists</a>{% endif %}</span>
+      <span class="asof">As of {{ asof }}</span>
+      <a class="refresh" href="{{ refresh_url }}" title="Reload the requests, jobs and update controls from GDEXDB">&#8635; Refresh</a>
    </div>
 
    {% if error %}<div class="error">{{ error }}</div>{% endif %}
