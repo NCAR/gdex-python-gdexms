@@ -199,6 +199,26 @@ def test_dashboard_refresh_and_asof(client):
    assert '<a class="refresh" href="/?who=all&amp;purge=1"' in html
 
 
+def test_editor_gdex_header_footer(client):
+   html = client.get('/config-editor/').data.decode()
+   # the gdex.ucar.edu header and footer wrap the editor, with a link back to the dashboard
+   assert html.index('class="gdex-header"') < html.index('<h1>GDEXMS Configuration Editor') \
+      < html.index('id="iframe1"') < html.index('class="gdex-footer"')
+   assert '<a href="/">Staff Dashboard</a>' in html and 'name="viewport"' in html
+   # gdex.ucar.edu menu: four dropdowns (News has none) with the site's own items
+   assert html.count('class="has-sub"') == 4 and 'https://gdex.ucar.edu/datasets/collections/' in html
+   assert 'class="sub2"><a href="https://gdex.ucar.edu/resources/docs/dsmaint/"' in html
+   assert 'btn-signout' not in html          # dev user: no session, so no Sign Out
+   assert '/config-editor/css/gdex_site.css' in html and 'css/rda_config.css' in html
+
+
+def test_header_sign_out_button(client):
+   with client.session_transaction() as sess:
+      sess['user'] = 'zji'
+   for path in ('/', '/config-editor/'):
+      assert '<a class="btn-signout" href="/logout">Sign Out</a>' in client.get(path).data.decode(), path
+
+
 def test_dashboard_all_specialists(client, db):
    html = client.get('/?who=all').data.decode()
    assert 'all specialists' in html and '<th>Specialist</th>' in html
@@ -230,7 +250,7 @@ def test_editor_moved_to_config_editor(client):
    assert client.get('/gdexms/').location == '/config-editor/'
    assert client.get('/gdexms/dscheck_check.php?x=1').location == '/config-editor/dscheck_check.php?x=1'
    assert client.get('/gdexms/logs').location == '/logs'
-   assert b'GDEXMS POSTGRESQL CONFIGURATION EDITOR' in client.get('/config-editor/').data
+   assert b'<h1>GDEXMS Configuration Editor</h1>' in client.get('/config-editor/').data
    r = client.get('/rdadb_org_type.php?export=1')
    assert r.status_code == 308 and r.location == '/config-editor/rdadb_org_type.php?export=1'
    r = client.post('/rdadb_org_type.php', data={'json': '{}'})

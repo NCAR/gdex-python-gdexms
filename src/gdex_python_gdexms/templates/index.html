@@ -1,28 +1,28 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-   <meta http-equiv="Content-type" content="text/html;charset=UTF-8" />
+   <meta charset="UTF-8">
+   <meta name="viewport" content="width=device-width, initial-scale=1">
+   <title>GDEXMS Configuration Editor</title>
+   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap">
+   <link rel="stylesheet" href="{{ url_for('static_files', folder='css', filename='gdex_site.css') }}">
    <link href="css/rda_config.css" rel="stylesheet" type="text/css" />
-   <title>GDEXMS CONFIGURATION EDITOR</title>
-   <style type="text/css">
-      #left details { margin: 2px 0 2px 4px; }
-      #left summary { cursor: pointer; font-weight: bold; }
-      #left ul { list-style: none; margin: 2px 0 6px 0; padding-left: 14px; }
-      #left a { color: #011837; text-decoration: none; }
-      #left a:hover { text-decoration: underline; }
-      #left .todo { color: #6b7a90; font-style: italic; }
-      #user { float: right; margin: 8px 16px 0 0; font-size: 90%; }
-   </style>
    <script type="text/javascript">
+      // the editor fills the window below the site header; the footer sits under it
       function resizeContainer() {
-         var h = window.innerHeight - 135;
-         document.getElementById('container').style.height = h + "px";
+         var c = document.getElementById('container');
+         var top = c.getBoundingClientRect().top + window.scrollY;
+         c.style.height = Math.max(420, window.innerHeight - top - 16) + "px";
       }
    </script>
 </head>
 <body onload="resizeContainer()" onresize="resizeContainer()">
-   <div id="user"><span title="gdexms version">gdexms {{ version }}</span> &middot; {{ name or user }}{% if signed_in %} &middot; <a href="/" target="_top">Dashboard</a> &middot; <a href="/logout" target="_top">Sign out</a>{% endif %}</div>
-   <h1 align="Center">GDEXMS POSTGRESQL CONFIGURATION EDITOR</h1>
+{% include '_gdex_header.html' %}
+<div class="pagebar"><div class="gdex-wrap">
+   <h1>GDEXMS Configuration Editor</h1>
+   <span class="user"><span title="gdexms version">gdexms {{ version }}</span> &middot; {{ name or user }} &middot; <a href="/">Staff Dashboard</a></span>
+</div></div>
+<main>
    <div id="container">
       <div id="left">
          <details open data-group="menu"><summary>CONFIGURATION MENU</summary>
@@ -50,6 +50,8 @@
          <iframe id="iframe1" name="iframe1"></iframe>
       </div>
    </div>
+</main>
+{% include '_gdex_footer.html' %}
    <script type="text/javascript">
       // Remember which menu groups are open, in this browser only
       (function() {

@@ -206,8 +206,8 @@ class TableEditor(EditMixin):
       self.search_type = self.sget('searchType', 'advanced')
       self.match_all = self.sget('matchAll', True)
       self.adv_searches = self.sget('advSearches', [])
-      self.odd_row_color = '#FFFFF5'
-      self.even_row_color = '#e1eaff'
+      self.odd_row_color = '#ffffff'
+      self.even_row_color = '#eef4fc'
       self.display_num_inc = 5
       self.max_disp_num = 200
       self.record_info = True
@@ -619,11 +619,11 @@ class TableEditor(EditMixin):
          value = info['table_fun'](col, value, row)
       elif 'data_precision' in info:
          value = format_data_size(value, 1)     # the PHP passes isset(...) == true, i.e. 1
-         cell = (cell + ' ' if cell else '') + 'style="text-align: right; font-family: Fixed"'
+         cell = (cell + ' ' if cell else '') + 'style="text-align: right; font-variant-numeric: tabular-nums"'
       elif str(info.get('maxlen', '')) == '1':
-         cell = (cell + ' ' if cell else '') + 'style="text-align: center; font-family: Fixed"'
+         cell = (cell + ' ' if cell else '') + 'style="text-align: center; font-variant-numeric: tabular-nums"'
       elif info.get('valtype') == 'integer' or col == 'dsid':
-         cell = (cell + ' ' if cell else '') + 'style="text-align: right; font-family: Fixed"'
+         cell = (cell + ' ' if cell else '') + 'style="text-align: right; font-variant-numeric: tabular-nums"'
       value = value if value is not None and str(value).strip() else '&nbsp;'
       value = str(value)
       if 'sub_str' in info and len(value) > int(info['sub_str']):
