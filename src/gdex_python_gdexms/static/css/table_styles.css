@@ -26,40 +26,44 @@
 	display: none;
 }
 
+/* gdex.ucar.edu colors: space #011837, dark blue #00357A, blue #0057C2 */
 table.mateTable {
-	border-left: 1px solid #8999ff;
-	border-top: 1px solid #8999ff;
-   color: #494949;
+	border-left: 1px solid #c5d0e0;
+	border-top: 1px solid #c5d0e0;
+   color: #1d2733;
+   border-collapse: separate;
+   border-spacing: 0;
 }
 
 table.mateTable tr.header {
-//	background: url('../images/table_bg.gif') top left repeat-x;
-	background: #b9c9ff;
+	background: #00357A;
+	color: #fff;
 	height: 24px;
 	font-weight: bold;
 }
 
 table.mateTable tr.header a {
 	font-weight: bold;
-	color: #003A73;
+	color: #fff;
 }
 
 table.mateTable tr.header td.other {
 	white-space: nowrap;
 	text-align: center;
-   border-right: 1px solid #6979ff;
-   border-bottom: 1px solid #6979ff;
+   border-right: 1px solid #335d95;
+   border-bottom: 1px solid #335d95;
 }
 
 table.mateTable tr.header td.fisrt {
    white-space: nowrap;
-   border-right: 1px solid #6979ff;
-   border-bottom: 1px solid #6979ff;
+   border-right: 1px solid #335d95;
+   border-bottom: 1px solid #335d95;
 }
 
 table.mateTable td {
-	border-right: 1px solid #8999ff;
-	border-bottom: 1px solid #8999ff;
+	border-right: 1px solid #c5d0e0;
+	border-bottom: 1px solid #c5d0e0;
+	padding: 2px 4px;
 	text-align: left;
 }
 
@@ -113,8 +117,8 @@ a.resetDate:hover img{
     margin: 0 2px;
     font-weight: bold;
     color: #FFFFFF;
-    background-color: #bfbfbf;
-    border: 1px solid #bfbfbf;
+    background-color: #0057C2;
+    border: 1px solid #0057C2;
     font-size: 0.8em;
     text-decoration: none;
 }
@@ -124,11 +128,11 @@ a.resetDate:hover img{
 .navPage a, .navPage a:link, .navPage a:visited, .navPage a:active {
     font-weight: normal;
     text-decoration: none;
-    color: #747474;
+    color: #0057C2;
     margin: 0 2px;
     padding: 0 2px;
-    background-color: #eeeeee;
-    border: 1px solid #bababa;
+    background-color: #fff;
+    border: 1px solid #c5d0e0;
     font-size: 0.8em;
     line-height: 1.5em;
 }
@@ -136,15 +140,33 @@ a.resetDate:hover img{
 
 
 .navPage a:hover {
-    border-color: #d2d2d2;
-    background-color: #d2d2d2;
+    border-color: #00357A;
+    background-color: #00357A;
     color: #FFF;
     text-decoration: none;
 }
 
 body {
-   background-color: #bfcfd1;
+   background-color: #fff;
+   color: #1d2733;
+   font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+   font-size: 13px;
 }
+a { color: #0057C2; }
+
+button {
+   font-family: inherit;
+   font-size: 13px;
+   color: #0057C2;
+   background: #fff;
+   border: 1px solid #0057C2;
+   border-radius: 4px;
+   padding: 3px 10px;
+   margin: 2px 0;
+   cursor: pointer;
+}
+button:hover { color: #fff; background: #0057C2; }
+select, input[type="text"], textarea { border: 1px solid #c5d0e0; border-radius: 4px; padding: 2px 4px; font-family: inherit; }
 
 /* -- tooltip popup -- */
 a.mytip {
@@ -165,7 +187,7 @@ a.mytip:hover span {
   top: 3em;
   left: 0;
   z-index: 999;
-  background: #97a5db;
+  background: #00357A;
   -moz-border-radius:10px;
   -webkit-border-radius:10px;
   border-radius:10px;
@@ -175,7 +197,7 @@ a.mytip:hover span {
 a.mytip:hover span:after {
   display: block;
   content: "";
-  border-color: transparent transparent #97a5db transparent;
+  border-color: transparent transparent #00357A transparent;
   border-style: solid;
   border-width: 10px;
   height:0;

@@ -55,6 +55,7 @@ def test_logs_page_queries_loki():
    assert r.status_code == 200
    assert b'gdexms zji: update dssdb.dscheck' in r.data and b'&lt;b&gt;' in r.data       # escaped
    assert b'class="gdex-header"' in r.data and b'class="gdex-footer"' in r.data           # GDEX site chrome
+   assert b"window.self !== window.top" in r.data                                         # no 2nd header inside the editor frame
    assert b'name="viewport"' in r.data                                                    # mobile breakpoint applies
    url, tok, params = calls[0]
    assert url == 'https://grafana.k8s.ucar.edu/api/datasources/proxy/uid/loki-rda/loki/api/v1/query_range'
