@@ -30,8 +30,9 @@ body > main { flex: 1 0 auto; }
 .gdex-header .utility { margin-left: auto; display: flex; align-items: center; gap: 36px; font-size: 14px; font-weight: 600; }
 .gdex-header .utility a { color: var(--gdex-blue); }
 .gdex-header .utility a:hover { color: var(--gdex-dark-blue); text-decoration: underline; }
-.gdex-header .utility a.btn-signout { color: #fff; background: var(--gdex-blue); border: 3px solid var(--gdex-blue); padding: 6px 18px; font-size: 20px; line-height: 30px; text-transform: uppercase; letter-spacing: .8px; }
-.gdex-header .utility a.btn-signout:hover { background: var(--gdex-dark-blue); border-color: var(--gdex-dark-blue); text-decoration: none; }
+/* signed in, gdex.ucar.edu shows its account button as an outline (white, blue border and text) */
+.gdex-header .utility a.btn-signout { color: var(--gdex-blue); background: #fff; border: 2px solid var(--gdex-blue); padding: 4px 12px; font-size: 14px; line-height: 1.35; text-transform: uppercase; letter-spacing: .5px; }
+.gdex-header .utility a.btn-signout:hover { color: #fff; background: var(--gdex-blue); text-decoration: none; }
 .gdex-header .menu { border-top: 1px solid #dee2e6; }
 .gdex-header .menu .gdex-wrap { display: flex; align-items: center; flex-wrap: wrap; min-height: 51px; }
 .gdex-header .menu ul { list-style: none; margin: 0; padding: 0; }
