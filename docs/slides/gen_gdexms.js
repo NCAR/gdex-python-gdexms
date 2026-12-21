@@ -324,6 +324,107 @@ const IC = {
   s.addNotes("Entra ID proves who you are; GDEXMS then requires a current specialist record in dssdb.dssgrp. For /metrics, Traefik's ForwardAuth middleware calls GDEXMS /auth/check and passes X-Gdexms-User.");
 })();
 
+// ============================================================ 4a ACCESS: TWO GATES
+(() => {
+  const s = p.addSlide({ masterName:"INTERIOR_NG" });
+  kicker(s, "Access", TEAL); title(s, "Who Can Sign In: Two Gates");
+  s.addText("A UCAR account is not enough. GDEXMS lets a login in only when it passes both gates, and the reports inherit that.", {
+    x:0.5, y:1.6, w:10.0, h:0.5, fontFace:SANS, fontSize:14.5, color:INK, margin:0, valign:"top" });
+  const gates = [
+    { c:DEEP, ic:IC.user, t:"1  UCAR group gdexms-users", sub:"Entra ID security group",
+      pts:["Its object ID is OIDC_ALLOWED_GROUP in the Helm values; Entra sends it in the token's groups claim",
+           "Owners: Zaihua Ji, Tom Cram, Riley Conroy",
+           "Kept in step with dssgrp: all C specialists are being added by a Service Desk ticket; add or remove others the same way until owners can edit it"] },
+    { c:GREEN, ic:IC.table, t:"2  GDEXDB dssdb.dssgrp", sub:"GDEX specialist record",
+      pts:["A row whose logname is the UCAR login, with stat_flag C (Currently Active GDEX Specialist)",
+           "A (active but not in GDEX) and I (inactive) are refused",
+           "Edit it in the Configuration Editor: GDEXDB \u2192 Specialist; the name shown comes from this row"] },
+  ];
+  gates.forEach((g, i) => {
+    const x = 0.5 + i * 6.25, y = 2.25, w = 6.0, h = 3.15;
+    card(s, x, y, w, h);
+    s.addShape(p.ShapeType.rect, { x, y, w, h:0.14, fill:{color:g.c}, line:{type:"none"} });
+    icirc(s, x+0.3, y+0.4, 0.66, g.c, g.ic);
+    s.addText(g.t, { x:x+1.15, y:y+0.36, w:w-1.35, h:0.42, fontFace:SANS, bold:true, fontSize:16.5, color:INK, margin:0, valign:"middle" });
+    s.addText(g.sub, { x:x+1.15, y:y+0.78, w:w-1.35, h:0.3, fontFace:SANS, fontSize:11.5, color:g.c, bold:true, margin:0 });
+    s.addText(g.pts.map((t, j) => ({ text:t, options:{ bullet:{ indent:15, code:"2022", color:g.c }, breakLine: j < g.pts.length - 1 } })),
+      { x:x+0.3, y:y+1.3, w:w-0.6, h:1.75, fontFace:SANS, fontSize:12, color:INK, paraSpaceAfter:6, margin:0, valign:"top", lineSpacingMultiple:1.05 });
+  });
+  code(s, 0.5, 5.65, 10.9, 0.55,
+    "SELECT logname, fstname, lstname FROM dssdb.dssgrp WHERE logname = <login> AND stat_flag = 'C'", 12);
+  foot(s);
+  s.addNotes("gdexms-users object ID 5bbe939c-b1b3-4819-b66f-0ed98c06623d. Group owners cannot edit membership yet because of a bug in UCAR IT's group-management (Fischer Identity) system; IT (HELP-64267) asked for Service Desk tickets until it is fixed. A ticket has been submitted to add every dssgrp record with stat_flag C to gdexms-users, so the two gates hold the same people. If a user is in more than 200 groups Entra leaves the groups claim out; the fix is an app role, which gdexms also accepts. The dssgrp check replaced the PHP editor's check, which accepted any dssgrp row.");
+})();
+
+// ============================================================ 4b ACCESS: SIGN-IN STEPS
+(() => {
+  const s = p.addSlide({ masterName:"INTERIOR_NG" });
+  kicker(s, "Access", TEAL); title(s, "Signing In, Step by Step");
+  const steps = [
+    ["1", "Entra ID", "From the NCAR network or the UCAR VPN, /login sends you to Microsoft Entra ID; Authlib checks the token.", DEEP],
+    ["2", "UCAR login", "The preferred_username claim must be <login>@ucar.edu; <login> is the GDEX logname from then on.", TEAL],
+    ["3", "Group gate", "The token's groups (or roles) claim must hold gdexms-users.", GREEN],
+    ["4", "dssgrp gate", "dssdb.dssgrp must have a current (C) row for <login>.", AMBER],
+    ["5", "Session", "A signed session cookie for 12 hours; the login names record locks and the change log.", DEEP],
+  ];
+  let sy = 1.65;
+  steps.forEach(([num, hd, bd, col]) => {
+    s.addShape(p.ShapeType.roundRect, { x:0.5, y:sy, w:12.35, h:0.6, rectRadius:0.07, fill:{color:TINT}, line:{type:"none"} });
+    circ(s, 0.68, sy+0.08, 0.44, col, num, LIGHT, 13);
+    s.addText(hd, { x:1.28, y:sy, w:1.85, h:0.6, fontFace:SANS, bold:true, fontSize:12.5, color:INK, margin:0, valign:"middle" });
+    s.addText(bd, { x:3.15, y:sy, w:9.5, h:0.6, fontFace:SANS, fontSize:11.5, color:MUTE, margin:0, valign:"middle" });
+    sy += 0.68;
+  });
+  code(s, 0.5, sy+0.08, 12.35, 0.62,
+    "403  You are not in the gdexms access group. Ask a GDEX group owner to add you.\n" +
+    "403  <login> is not a current GDEX specialist (dssdb.dssgrp).", 11);
+  strip(s, 0.5, sy+0.9, 10.9, 0.62, [
+    { text:"Gates are checked at sign-in.  ", options:{ bold:true, color:AMBERLT } },
+    { text:"Removing someone takes effect at their next sign-in (at most 12 hours). A new specialist needs both: the group ticket and a C row.", options:{ color:"C3D7EE" } },
+  ], 11.5);
+  foot(s);
+  s.addNotes("A failed gate clears the session and shows the reason. Sign-out (/logout) clears the session at once. GDEXMS_DEV_USER bypasses sign-in only for local development, when OIDC_CLIENT_ID is unset; it is ignored on CIRRUS.");
+})();
+
+// ============================================================ 4c ACCESS: ADD A NEW MEMBER
+(() => {
+  const s = p.addSlide({ masterName:"INTERIOR_NG" });
+  kicker(s, "Access", TEAL); title(s, "Giving a New Member Access");
+  const steps = [
+    ["1", "Add the dssgrp row", "A signed-in specialist opens Configuration Editor \u2192 GDEXDB \u2192 Specialist \u2192 Add A Specialist, with Status C", GREEN],
+    ["2", "Ask for the group", "A gdexms-users owner (Zaihua Ji, Tom Cram, Riley Conroy) files a UCAR IT Service Desk ticket: add <login> to gdexms-users", DEEP],
+    ["3", "Wait for IT", "The member is in the group once IT closes the ticket; Entra puts it in the next sign-in token", TEAL],
+    ["4", "Sign in", "Off the NCAR secure network, connect the UCAR VPN first; open gdexms.k8s.ucar.edu in a fresh window", AMBER],
+  ];
+  let sy = 1.65;
+  steps.forEach(([num, hd, bd, col]) => {
+    s.addShape(p.ShapeType.roundRect, { x:0.5, y:sy, w:7.3, h:0.95, rectRadius:0.07, fill:{color:TINT}, line:{type:"none"} });
+    circ(s, 0.68, sy+0.25, 0.45, col, num, LIGHT, 13);
+    s.addText(hd, { x:1.3, y:sy+0.08, w:6.3, h:0.32, fontFace:SANS, bold:true, fontSize:13, color:INK, margin:0, valign:"middle" });
+    s.addText(bd, { x:1.3, y:sy+0.4, w:6.35, h:0.5, fontFace:SANS, fontSize:11.5, color:MUTE, margin:0, valign:"top" });
+    sy += 1.05;
+  });
+  s.addText("Add A Specialist (dssdb.dssgrp)", { x:8.2, y:1.65, w:4.65, h:0.35, fontFace:SANS, bold:true, fontSize:13, color:DEEP, margin:0 });
+  code(s, 8.2, 2.05, 4.65, 2.2,
+    "logname     <UCAR login>  required\n" +
+    "lstname     Last name     required\n" +
+    "fstname     First name    required\n" +
+    "stat_flag   C             default\n" +
+    "role        S             default\n" +
+    "email_flag  N             Y: weekly email\n" +
+    "userno      optional", 12);
+  bullets(s, 8.2, 4.45, 4.65, 1.4, [
+    "Either step 1 or 2 can come first; access starts when both are done",
+    "The name GDEXMS shows comes from this row",
+  ], 11.5);
+  strip(s, 0.5, 5.95, 12.35, 0.6, [
+    { text:"Removing someone.  ", options:{ bold:true, color:AMBERLT } },
+    { text:"Set the row's Status to I (or A) and have an owner file a ticket to drop the group; an open session lasts at most 12 hours.", options:{ color:"C3D7EE" } },
+  ], 11.5);
+  foot(s);
+  s.addNotes("A new member cannot add themselves: someone who already passes both gates enters the dssgrp row. If the sign-in is refused, the 403 message names the gate that failed: 'not in the gdexms access group' means step 2 or 3 is not done; 'not a current GDEX specialist' means the row is missing or its Status is not C. A member refused earlier should sign out of Microsoft or use a private window so a new token is issued. Service Desk tickets are needed until UCAR IT's group-management fix lets owners edit membership themselves.");
+})();
+
 // ============================================================ 5 GDEXMS PAGES
 (() => {
   const s = p.addSlide({ masterName:"INTERIOR" });
@@ -520,7 +621,7 @@ const IC = {
     "  fqdn: gdexms.k8s.ucar.edu\n" +
     "  secretName: incommon-cert-gdexms\n" +
     "ingress:\n" +
-    "  visibility: internal\n" +
+    "  visibility: internal      # NCAR net / VPN\n" +
     "  middleware: rda-gdexms-auth@kubernetescrd", 12.5);
   strip(s, 0.5, 5.6, 10.9, 0.85, [
     { text:"Trust rule.  ", options:{ bold:true, color:AMBERLT } },
@@ -556,6 +657,136 @@ const IC = {
   ], 11.5);
   foot(s);
   s.addNotes("/metrics went this way: Nick (CIRRUS) created the Argo CD application; everything else lives in the repo. The Harbor robot credentials for hub_user/hub_password are set by a person, never committed.");
+})();
+
+// ------------------------------------------------------------ step header + bullet helpers (add-an-app detail)
+function stepHead(s, x, y, num, col, txt) {
+  circ(s, x, y, 0.42, col, num, LIGHT, 13);
+  s.addText(txt, { x:x+0.55, y, w:5.4, h:0.42, fontFace:SANS, bold:true, fontSize:15, color:INK, margin:0, valign:"middle" });
+}
+function bullets(s, x, y, w, h, items, fs) {
+  s.addText(items.map((t, i) => ({ text:t, options:{ bullet:true, breakLine: i < items.length-1 } })),
+    { x, y, w, h, fontFace:SANS, fontSize:fs||12, color:INK, margin:0, valign:"top", paraSpaceAfter:4 });
+}
+
+// ============================================================ 12a ADD AN APP: STEPS 1-2
+(() => {
+  const s = p.addSlide({ masterName:"INTERIOR_NG" });
+  kicker(s, "Add an app  \u2022  steps 1\u20132", AMBER); title(s, "The App and Its Image");
+  stepHead(s, 0.5, 1.6, "1", DEEP, "Repository and app  (app.py)");
+  code(s, 0.5, 2.15, 6.0, 2.9,
+    "PREFIX = '/metrics'\n" +
+    "USER_HEADER = 'X-Gdexms-User'\n" +
+    "app = Flask(__name__,\n" +
+    "    static_url_path=PREFIX + '/static')\n\n" +
+    "@app.before_request            # 401 without a login\n" +
+    "def require_user():\n" +
+    "    if request.endpoint in ('healthz', 'static'): return\n" +
+    "    if not request.headers.get(USER_HEADER): ...401\n\n" +
+    "@app.get('/healthz')           # probes, no database\n" +
+    "@app.get(PREFIX + '/<name>')   # pages under PREFIX", 11.5);
+  bullets(s, 0.5, 5.2, 6.0, 1.5, [
+    "New repo NCAR/gdex-python-<app>, package gdex_python_<app>; the version lives in pyproject.toml and __init__.py",
+    "No sign-in code: trust only X-Gdexms-User, which Traefik sets",
+    "Every route, static file and link starts with PREFIX (url_for adds it)",
+  ], 11.5);
+  stepHead(s, 6.85, 1.6, "2", TEAL, "Container image  (Dockerfile)");
+  code(s, 6.85, 2.15, 6.0, 2.9,
+    "FROM python:3.13-slim\n" +
+    "WORKDIR /app\n" +
+    "COPY pyproject.toml README.md LICENSE ./\n" +
+    "COPY src ./src\n" +
+    "RUN pip install .\n" +
+    "RUN useradd --create-home --uid 10001 metrics\n" +
+    "USER 10001                     # never root\n" +
+    "EXPOSE 8080\n" +
+    "CMD [\"gunicorn\", \"--config\",\n" +
+    "  \"python:gdex_python_metrics.gunicorn_conf\",\n" +
+    "  \"gdex_python_metrics.app:create_app()\"]", 11.5);
+  bullets(s, 6.85, 5.2, 6.0, 1.5, [
+    "gunicorn_conf.py: port 8080, 2 workers, timeout 300 s, /healthz kept out of the access log",
+    "Try it locally: docker run -p 8080:8080 <image>, then request localhost:8080/<app> with header X-Gdexms-User: <you>",
+  ], 11.5);
+  foot(s);
+  s.addNotes("Copy app.py's create_app() pattern from gdex-python-metrics: PREFIX, the require_user guard, the security headers and /healthz. /healthz sits outside PREFIX and touches no database, so a database outage does not restart the pods. Django apps use FORCE_SCRIPT_NAME and a RemoteUserMiddleware subclass reading HTTP_X_GDEXMS_USER.");
+})();
+
+// ============================================================ 12b ADD AN APP: STEPS 3-4
+(() => {
+  const s = p.addSlide({ masterName:"INTERIOR_NG" });
+  kicker(s, "Add an app  \u2022  steps 3\u20134", AMBER); title(s, "The Helm Chart and Its Secrets");
+  stepHead(s, 0.5, 1.6, "3", GREEN, "Copy helm/gdex-metrics to helm/gdex-<app>");
+  reftable(s, 0.5, 2.15, 6.0, [2.45, 3.55], [
+    ["Chart.yaml", "name; appVersion = image version"],
+    ["values.yaml", "everything that differs per app"],
+    ["deployment.yaml", "pods, /healthz probes, user 10001"],
+    ["service.yaml", "port 8080 inside the cluster"],
+    ["ingress.yaml", "host + path + sign-in middleware"],
+    ["external_secrets.yaml", "OpenBao values to env vars"],
+  ], ["File", "What it holds"], GREEN, DEEP, 11);
+  bullets(s, 0.5, 5.15, 6.0, 1.5, [
+    "Templates need no edits; only Chart.yaml and values.yaml change",
+    "Step 4: list each secret in values.yaml; every property must exist in OpenBao (kv/gdex, store rda-ro) or the pods cannot start",
+    "After changing a value in OpenBao, bump secretsVersion",
+  ], 11.5);
+  s.addText("values.yaml", { x:6.85, y:1.6, w:6.0, h:0.42, fontFace:SANS, bold:true, fontSize:15, color:INK, margin:0, valign:"middle" });
+  code(s, 6.85, 2.15, 6.0, 4.3,
+    "webapp:\n" +
+    "  name: gdex-<app>              # CHANGE\n" +
+    "  group: gdexms\n" +
+    "  path: /<app>                  # CHANGE\n" +
+    "  tls:                          # keep: shared host\n" +
+    "    fqdn: gdexms.k8s.ucar.edu\n" +
+    "    secretName: incommon-cert-gdexms\n" +
+    "  ingress:                      # keep: sign-in\n" +
+    "    visibility: internal        # NCAR net / VPN\n" +
+    "    middleware: rda-gdexms-auth@kubernetescrd\n" +
+    "  container:\n" +
+    "    image: hub.k8s.ucar.edu/gdex/gdex-<app>:1.0.0\n" +
+    "  env: {...}                    # plain settings\n" +
+    "  secretsVersion: 1\n" +
+    "  secretStore: rda-ro\n" +
+    "  secrets:                      # step 4\n" +
+    "    - envVar: PGDB01_DSSDBPASS\n" +
+    "      path: gdex/pgdb01\n" +
+    "      property: dssdbpass", 11.5);
+  foot(s);
+  s.addNotes("The certificate secret incommon-cert-gdexms belongs to the gdexms Ingress (cert-manager runs there); the new Ingress only uses it. Traefik sends /<app> to the new service because the longer path wins over gdexms's '/'. Secret values are entered in OpenBao by a person, never committed.");
+})();
+
+// ============================================================ 12c ADD AN APP: STEPS 5-6
+(() => {
+  const s = p.addSlide({ masterName:"INTERIOR_NG" });
+  kicker(s, "Add an app  \u2022  steps 5\u20136", AMBER); title(s, "Build, Deploy, First Release");
+  stepHead(s, 0.5, 1.6, "5", AMBER, "GitHub workflows");
+  code(s, 0.5, 2.15, 6.0, 1.75,
+    "# .github/workflows/build-push-image.yml\n" +
+    "on:  release: published\n" +
+    "env: IMAGE: hub.k8s.ucar.edu/gdex/gdex-<app>\n" +
+    "# check tag == version, on main, not pushed yet\n" +
+    "# smoke test /healthz, push <IMAGE>:<version>\n" +
+    "# open PR \"Deploy gdex-<app> <version>\"", 12);
+  bullets(s, 0.5, 4.1, 6.0, 2.5, [
+    "Copy build-push-image.yml and python-app.yml (its \"build\" check runs the tests on every PR); replace gdex-metrics / gdex_python_metrics in both",
+    "Repo secrets, set by a person: hub_user and hub_password (the Harbor robot for gdex), GDEX_<APP>_PR_TOKEN (fine-grained: Contents + Pull requests write)",
+  ], 11.5);
+  stepHead(s, 6.85, 1.6, "6", DEEP, "Argo CD and the first release");
+  const flow = [
+    ["a", "Ask the CIRRUS admins for an Argo CD app on gdex-python-<app>, path helm/gdex-<app>, namespace rda"],
+    ["b", "Set version 1.0.0, PR to main, merge"],
+    ["c", "Create release v1.0.0: the image is built and a deploy PR opens"],
+    ["d", "Merge the deploy PR: Argo CD syncs and starts the pods"],
+    ["e", "Open gdexms.k8s.ucar.edu/<app>: you are signed in, and the footer shows 1.0.0"],
+  ];
+  let fy = 2.15;
+  flow.forEach(([k, t]) => {
+    s.addShape(p.ShapeType.roundRect, { x:6.85, y:fy, w:6.0, h:0.74, rectRadius:0.07, fill:{color:TINT}, line:{type:"none"} });
+    circ(s, 7.0, fy+0.17, 0.4, TEAL, k, LIGHT, 12);
+    s.addText(t, { x:7.55, y:fy, w:5.15, h:0.74, fontFace:SANS, fontSize:11.5, color:INK, margin:0, valign:"middle" });
+    fy += 0.84;
+  });
+  foot(s);
+  s.addNotes("/metrics went this way: Nick (CIRRUS) created the Argo CD application; everything else is in the repo. Without the PR token the deploy PR comes from github-actions[bot] and its CI waits for 'Approve and run workflows'. Later releases repeat b to d with the next version.");
 })();
 
 // ============================================================ 13 RECAP
