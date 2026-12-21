@@ -416,6 +416,8 @@ const IC = {
   bullets(s, 8.2, 4.45, 4.65, 1.4, [
     "Either step 1 or 2 can come first; access starts when both are done",
     "The name GDEXMS shows comes from this row",
+    { text:"Owners check members at myaccount.microsoft.com/groups \u2192 Groups I own \u2192 gdexms-users",
+      options:{ hyperlink:{ url:"https://myaccount.microsoft.com/groups" } } },
   ], 11.5);
   strip(s, 0.5, 5.95, 12.35, 0.6, [
     { text:"Removing someone.  ", options:{ bold:true, color:AMBERLT } },
@@ -665,7 +667,8 @@ function stepHead(s, x, y, num, col, txt) {
   s.addText(txt, { x:x+0.55, y, w:5.4, h:0.42, fontFace:SANS, bold:true, fontSize:15, color:INK, margin:0, valign:"middle" });
 }
 function bullets(s, x, y, w, h, items, fs) {
-  s.addText(items.map((t, i) => ({ text:t, options:{ bullet:true, breakLine: i < items.length-1 } })),
+  s.addText(items.map((t, i) => (typeof t === "string" ? { text:t, options:{ bullet:true, breakLine: i < items.length-1 } }
+      : { text:t.text, options:Object.assign({ bullet:true, breakLine: i < items.length-1 }, t.options) })),
     { x, y, w, h, fontFace:SANS, fontSize:fs||12, color:INK, margin:0, valign:"top", paraSpaceAfter:4 });
 }
 
