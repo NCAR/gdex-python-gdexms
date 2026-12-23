@@ -295,6 +295,49 @@ const IC = {
   s.addNotes("Every request goes to the CIRRUS Traefik ingress. Paths under /metrics go to the usage-reports pod, but first Traefik asks GDEXMS whether the browser is signed in (ForwardAuth, the dashed arrow). Everything else goes to the two GDEXMS pods, which sign people in with Entra ID.");
 })();
 
+// ============================================================ 3a TWO PODS PER APP
+(() => {
+  const s = p.addSlide({ masterName:"INTERIOR_NG" });
+  kicker(s, "How it works", TEAL); title(s, "Two Pods per App");
+  s.addText("A pod is one running copy of the app's image. In it, gunicorn (the web server) runs the Flask app in 2 worker processes, one request each at a time. Each app keeps two pods, so one is always serving.", {
+    x:0.5, y:1.6, w:12.35, h:0.62, fontFace:SANS, fontSize:14.5, color:INK, margin:0, valign:"top" });
+  // Service -> two pods
+  s.addShape(p.ShapeType.roundRect, { x:0.5, y:2.35, w:5.9, h:0.62, rectRadius:0.08, fill:{color:MID}, line:{type:"none"} });
+  s.addText([{ text:"Service  ", options:{ bold:true, color:LIGHT } }, { text:"spreads requests over the ready pods", options:{ color:"C3D7EE" } }],
+    { x:0.5, y:2.35, w:5.9, h:0.62, fontFace:SANS, fontSize:12.5, align:"center", valign:"middle", margin:0 });
+  [["Pod A", 0.5], ["Pod B", 3.6]].forEach(([t, x]) => {
+    s.addShape(p.ShapeType.line, { x:x+1.4, y:2.97, w:0.001, h:0.36, line:{ color:MUTE, width:1.5, endArrowType:"triangle" } });
+    s.addShape(p.ShapeType.roundRect, { x, y:3.35, w:2.8, h:0.95, rectRadius:0.08, fill:{color:DEEP}, line:{type:"none"} });
+    s.addText([{ text:t, options:{ bold:true, fontSize:14, breakLine:true } },
+               { text:"gunicorn, 2 workers  \u2022  /healthz", options:{ fontSize:10.5, color:"D5E8FA" } }],
+      { x, y:3.35, w:2.8, h:0.95, fontFace:SANS, color:LIGHT, align:"center", valign:"middle", margin:0 });
+  });
+  code(s, 0.5, 4.5, 5.9, 1.25,
+    "replicaCount: 2                 # values.yaml\n" +
+    "strategy: RollingUpdate\n" +
+    "  maxSurge: 1                   # start a new pod first\n" +
+    "  maxUnavailable: 0             # never fewer than 2 ready\n" +
+    "readinessProbe: /healthz every 10 s", 11);
+  const rows = [
+    [IC.sync, DEEP, "Releases without downtime", "Argo CD starts one new pod; only when its /healthz answers does an old pod stop. Then the second, the same way."],
+    [IC.life, TEAL, "A pod fails, the other answers", "Kubernetes restarts a pod that stops answering /healthz, or starts a new one elsewhere if its node goes away."],
+    [IC.key, GREEN, "Nothing kept in one pod", "Either pod may get your next click: the session is a signed cookie (the same FLASK_SECRET_KEY on both), and the data is in GDEXDB."],
+  ];
+  rows.forEach(([ic, col, hd, bd], i) => {
+    const y = 2.35 + i * 1.17;
+    card(s, 6.85, y, 6.0, 1.05);
+    icirc(s, 7.05, y+0.22, 0.6, col, ic);
+    s.addText(hd, { x:7.85, y:y+0.1, w:4.85, h:0.32, fontFace:SANS, bold:true, fontSize:13, color:INK, margin:0, valign:"middle" });
+    s.addText(bd, { x:7.85, y:y+0.42, w:4.85, h:0.58, fontFace:SANS, fontSize:10.5, color:MUTE, margin:0, valign:"top" });
+  });
+  strip(s, 0.5, 6.0, 12.35, 0.6, [
+    { text:"Which pod answered?  ", options:{ bold:true, color:AMBERLT } },
+    { text:"/healthz and /tools/whoami return \u201cpod\u201d; the Logs page shows both pods' output; kubectl -n rda get pods lists them.", options:{ color:"C3D7EE" } },
+  ], 11.5);
+  foot(s);
+  s.addNotes("gunicorn is the web server inside each pod: it listens on port 8080 and runs the Flask app through WSGI. Its master process starts the workers and replaces any that crash or hang; each worker is a separate Python process that handles one request at a time. Flask's own server is for development only. Both charts set replicaCount: 2. Each pod runs gunicorn with 2 sync workers (rda_python_common keeps one database connection per process and is not thread-safe), so each app handles up to 4 requests at once. Worker timeout: 30 s for GDEXMS, 300 s for the reports, above their own 240 s report limit so the app's clean message wins. Limits per pod: GDEXMS 512M / 1 CPU, reports 2G / 1 CPU. The rollout needs one spare pod slot under the rda namespace's pod quota. Pod names change with every rollout, e.g. gdex-metrics-<hash>-<suffix>.");
+})();
+
 // ============================================================ 4 SIGN-IN
 (() => {
   const s = p.addSlide({ masterName:"INTERIOR_NG" });
@@ -322,6 +365,53 @@ const IC = {
   ], 11.5);
   foot(s);
   s.addNotes("Entra ID proves who you are; GDEXMS then requires a current specialist record in dssdb.dssgrp. For /metrics, Traefik's ForwardAuth middleware calls GDEXMS /auth/check and passes X-Gdexms-User.");
+})();
+
+// ============================================================ 4t TRAEFIK REQUEST FLOW
+(() => {
+  const s = p.addSlide({ masterName:"INTERIOR_NG" });
+  kicker(s, "How it works", TEAL); title(s, "Inside Traefik: One /metrics Request");
+  s.addText([{ text:"Traefik: ", options:{ bold:true, color:TEAL } },
+    { text:"the CIRRUS web proxy that receives every request for gdexms.k8s.ucar.edu and passes it to the right app.", options:{ color:INK } }],
+    { x:0.5, y:1.5, w:12.35, h:0.34, fontFace:SANS, fontSize:12.5, margin:0, valign:"middle" });
+  s.addText([{ text:"Ingress: ", options:{ bold:true, color:TEAL } },
+    { text:"a Kubernetes rule \u201chost + path \u2192 Service\u201d. Ours: / \u2192 GDEXMS, /metrics \u2192 reports; the more specific path wins.", options:{ color:INK } }],
+    { x:0.5, y:1.84, w:12.35, h:0.34, fontFace:SANS, fontSize:12.5, margin:0, valign:"middle" });
+  const lanes = [
+    ["Browser", "UCAR network or VPN", 1.7, TINT, INK, MUTE],
+    ["Traefik", "traefik-internal", 4.85, MID, LIGHT, "C3D7EE"],
+    ["GDEXMS", "/auth/check", 8.0, DEEP, LIGHT, "D5E8FA"],
+    ["Usage Reports", "/metrics pod", 11.15, DEEP, LIGHT, "D5E8FA"],
+  ];
+  const top = 2.32, bot = 5.72;
+  lanes.forEach(([t, sub, cx, fill, fg, subc]) => {
+    s.addShape(p.ShapeType.line, { x:cx, y:top+0.55, w:0.001, h:bot-top-0.55, line:{ color:LINE, width:1.25, dashType:"dash" } });
+    s.addShape(p.ShapeType.roundRect, { x:cx-1.2, y:top, w:2.4, h:0.58, rectRadius:0.08, fill:{color:fill}, line:{type:"none"} });
+    s.addText([{ text:t, options:{ bold:true, fontSize:13, breakLine:true } }, { text:sub, options:{ fontSize:9.5, color:subc } }],
+      { x:cx-1.2, y:top, w:2.4, h:0.58, fontFace:SANS, color:fg, align:"center", valign:"middle", margin:0 });
+  });
+  function msg(x1, x2, y, label, col, dash) {
+    s.addShape(p.ShapeType.line, { x:Math.min(x1,x2), y, w:Math.abs(x2-x1), h:0.001, flipH: x2 < x1,
+      line:{ color:col||INK, width:1.75, endArrowType:"triangle", dashType:dash||"solid" } });
+    const lw = label.length * 0.078 + 0.25;     // white label box sized to the text, so it masks the lifelines
+    s.addText(label, { x:(x1+x2)/2 - lw/2, y:y-0.33, w:lw, h:0.27, fontFace:SANS, fontSize:10.5, bold:true,
+      color:col||INK, align:"center", valign:"middle", margin:0, fill:{color:LIGHT} });
+  }
+  const [B, T, G, R] = lanes.map(l => l[2]);
+  msg(B, T, 3.24, "1  Open /metrics/all");
+  s.addShape(p.ShapeType.roundRect, { x:T-1.45, y:3.36, w:2.9, h:0.44, rectRadius:0.06, fill:{color:TINT}, line:{color:TEAL, width:1} });
+  s.addText("2  Route: /metrics; check the sign-in first", { x:T-1.4, y:3.36, w:2.8, h:0.44,
+    fontFace:SANS, fontSize:9.5, bold:true, color:INK, align:"center", valign:"middle", margin:0 });
+  msg(T, G, 4.22, "3  Is this person signed in?", AMBER);
+  msg(G, T, 4.67, "4  Yes: <login>", AMBER, "dash");
+  msg(T, R, 5.12, "5  The request, with the login attached", GREEN);
+  msg(R, B, 5.57, "6  The report page", MUTE, "dash");
+  strip(s, 0.5, 5.9, 12.35, 0.62, [
+    { text:"Signed out?  ", options:{ bold:true, color:AMBERLT } },
+    { text:"At step 4 GDEXMS says no: the browser is sent to sign in, then back to the page. The reports never see the request.", options:{ color:"C3D7EE" } },
+  ], 11.5);
+  foot(s);
+  s.addNotes("Step 1: TLS ends at Traefik with the certificate incommon-cert-gdexms; inside the cluster it is plain HTTP. Step 2: Traefik merges every Ingress for gdexms.k8s.ucar.edu into routers; the more specific (longer) matching path wins, so /metrics/all goes to the metrics Ingress, whose annotation router.middlewares: rda-gdexms-auth@kubernetescrd adds the ForwardAuth step. Step 3: Traefik calls http://gdexms.rda.svc.nwc1.local:8080/auth/check with the browser's cookie and the original URI. Step 4: any 2xx lets the request through, and Traefik copies the authResponseHeaders (X-Gdexms-User) onto it. GDEXMS's own pages on / do not use the middleware; GDEXMS checks its session itself.");
 })();
 
 // ============================================================ 4a ACCESS: TWO GATES
@@ -416,8 +506,8 @@ const IC = {
   bullets(s, 8.2, 4.45, 4.65, 1.4, [
     "Either step 1 or 2 can come first; access starts when both are done",
     "The name GDEXMS shows comes from this row",
-    { text:"Owners check members at myaccount.microsoft.com/groups \u2192 Groups I own \u2192 gdexms-users",
-      options:{ hyperlink:{ url:"https://myaccount.microsoft.com/groups" } } },
+    { text:"Check the members: gdexms-users in My Groups (myaccount.microsoft.com)",
+      options:{ hyperlink:{ url:"https://myaccount.microsoft.com/groups/5bbe939c-b1b3-4819-b66f-0ed98c06623d" } } },
   ], 11.5);
   strip(s, 0.5, 5.95, 12.35, 0.6, [
     { text:"Removing someone.  ", options:{ bold:true, color:AMBERLT } },
@@ -426,6 +516,40 @@ const IC = {
   foot(s);
   s.addNotes("A new member cannot add themselves: someone who already passes both gates enters the dssgrp row. If the sign-in is refused, the 403 message names the gate that failed: 'not in the gdexms access group' means step 2 or 3 is not done; 'not a current GDEX specialist' means the row is missing or its Status is not C. A member refused earlier should sign out of Microsoft or use a private window so a new token is issued. Service Desk tickets are needed until UCAR IT's group-management fix lets owners edit membership themselves.");
 })();
+
+// ------------------------------------------------------------ live-demo cue slide: dark, numbered clicks with live links
+function demoSlide(num, ttl, sub, steps, notes) {
+  const s = p.addSlide(); boldStatement(s);
+  s.addText("LIVE DEMO  \u2022  " + num + " OF 4", { x:BOLD_X, y:1.16, w:8, h:0.35, fontFace:SANS, bold:true, fontSize:13, color:AMBERLT, charSpacing:2, margin:0 });
+  s.addText(ttl, { x:BOLD_X, y:1.54, w:BOLD_W, h:0.8, fontFace:SERIF, bold:true, fontSize:40, color:LIGHT, margin:0 });
+  s.addText(sub, { x:BOLD_X, y:2.38, w:BOLD_W, h:0.4, fontFace:SANS, fontSize:14, color:"D5E8FA", margin:0 });
+  let y = 2.98;
+  steps.forEach(([act, show, url], i) => {
+    s.addShape(p.ShapeType.roundRect, { x:BOLD_X, y, w:BOLD_W, h:0.66, rectRadius:0.08, fill:{color:INK}, line:{color:"2C6FB8", width:1} });
+    circ(s, BOLD_X+0.16, y+0.11, 0.44, AMBERLT, String(i+1), INK, 14);
+    s.addText(act, { x:BOLD_X+0.78, y, w:url ? 4.95 : 9.0, h:0.66, fontFace:SANS, fontSize:13, color:LIGHT, margin:0, valign:"middle" });
+    if (url) {
+      // plain amber text with a clear clickable shape on top: a linked run (or a linked text box, once
+      // Keynote or Google Slides imports it) is drawn in the theme's dark link colour on this dark slide
+      s.addText(show + "  \u2197", { x:BOLD_X+5.85, y, w:4.0, h:0.66, fontFace:MONO, fontSize:11, bold:true, color:AMBERLT,
+        margin:0, valign:"middle" });
+      s.addShape(p.ShapeType.rect, { x:BOLD_X+5.75, y, w:4.2, h:0.66, fill:{color:INK, transparency:100},
+        line:{type:"none"}, hyperlink:{ url, tooltip:url } });
+    }
+    y += 0.76;
+  });
+  s.addText("Google Meet: present your entire screen, not a tab. Click a link to open it; \u2318-Tab back to the slides.", {
+    x:BOLD_X, y:y+0.05, w:BOLD_W, h:0.35, fontFace:SANS, fontSize:11, italic:true, color:"9FC3E8", margin:0 });
+  s.addNotes(notes);
+}
+
+// ============================================================ DEMO 1: SIGN IN
+demoSlide(1, "Sign In and the Two Gates", "UCAR VPN on if off site. Shows the Entra sign-in, both gates, and the login GDEXMS sees.", [
+  ["Open GDEXMS; Entra ID asks you to sign in", "gdexms.k8s.ucar.edu", "https://gdexms.k8s.ucar.edu/"],
+  ["See the login Traefik passes to the apps", "/tools/whoami", "https://gdexms.k8s.ucar.edu/tools/whoami"],
+  ["Find your C row: Configuration Editor \u2192 GDEXDB \u2192 Specialist", "/config-editor/", "https://gdexms.k8s.ucar.edu/config-editor/"],
+  ["The gdexms-users members, in My Groups", "My Groups: gdexms-users", "https://myaccount.microsoft.com/groups/5bbe939c-b1b3-4819-b66f-0ed98c06623d"],
+], "Sign in once before the talk so step 1 is quick, or use a private window to show the full Entra page. /tools/whoami shows x_gdexms_user (the header Traefik passes to apps such as /metrics), session_user and the pod that answered. Open the Specialist page only to look; do not save. If the VPN or Entra fails, go back to slides 7 to 9.");
 
 // ============================================================ 5 GDEXMS PAGES
 (() => {
@@ -465,6 +589,14 @@ const IC = {
   foot(s);
   s.addNotes("Dashboard flags: Error requested over 30 days ago, and Online without a purge date. Status changes stay in the editor's Requests page. Old editor URLs answer 308 to the same path under /config-editor, so bookmarks keep working.");
 })();
+
+// ============================================================ DEMO 2: GDEXMS PAGES
+demoSlide(2, "Dashboard, Editor and Logs", "Read-only tour: nothing is saved during the demo.", [
+  ["Your requests, the flags and your dscheck jobs", "gdexms.k8s.ucar.edu/", "https://gdexms.k8s.ucar.edu/"],
+  ["Every specialist's requests", "/?who=all", "https://gdexms.k8s.ucar.edu/?who=all"],
+  ["Open a table page and view one record; close without saving", "/config-editor/", "https://gdexms.k8s.ucar.edu/config-editor/"],
+  ["Find your own sign-in and changes by login", "/logs", "https://gdexms.k8s.ucar.edu/logs"],
+], "Do not change real request statuses or records during the demo; view only. On the Logs page, filter by your login to show the sign-in from demo 1; a record change shows as gdexms <login>: <sql> [values] (n rows). If a page is slow, the dashboard has a Refresh button and an as-of time.");
 
 // ============================================================ 6 REPORTS: FORM TO TABLE
 (() => {
@@ -550,6 +682,14 @@ const IC = {
   s.addNotes("Each report runs in a forked child process with a memory cap and a time limit, so one large report cannot take the web worker down. All three limits are Helm values (METRICS_REPORT_TIMEOUT, METRICS_REPORT_MEMORY_MB, METRICS_MAX_HTML_ROWS).");
 })();
 
+// ============================================================ DEMO 3: A USAGE REPORT
+demoSlide(3, "A Usage Report, End to End", "Keep the conditions small (one dataset, one month) so it returns in seconds.", [
+  ["Pick a report from the list", "/metrics", "https://gdexms.k8s.ucar.edu/metrics"],
+  ["All usage: set a small range and run it", "/metrics/all", "https://gdexms.k8s.ucar.edu/metrics/all"],
+  ["Sort, filter and change Rows per page; point out the command line shown", "", ""],
+  ["Download Current Page and Filtered rows as CSV, then all rows as Excel", "", ""],
+], "Do not run a large report live to show the time limit: it takes 4 minutes to stop. Describe it from slide 15 (Big Queries) instead. The command line on the result page is the same view*usage command, so staff can rerun it in a terminal. Check the footer version (1.0.10).");
+
 // ============================================================ 9 SHIPPING
 (() => {
   const s = p.addSlide({ masterName:"INTERIOR_NG" });
@@ -627,7 +767,7 @@ const IC = {
     "  middleware: rda-gdexms-auth@kubernetescrd", 12.5);
   strip(s, 0.5, 5.6, 10.9, 0.85, [
     { text:"Trust rule.  ", options:{ bold:true, color:AMBERLT } },
-    { text:"An app on this host also receives the GDEXMS session cookie, so host only apps GDEX maintains. Its path must not clash with GDEXMS paths such as /config-editor, /logs or /auth; the longer path wins.", options:{ color:"C3D7EE" } },
+    { text:"An app on this host also receives the GDEXMS session cookie, so host only apps GDEX maintains. Its path must not clash with GDEXMS paths such as /config-editor, /logs or /auth; the more specific path wins.", options:{ color:"C3D7EE" } },
   ], 11.5);
   foot(s);
   s.addNotes("No sign-in code in the new app: Traefik's ForwardAuth middleware (deployed by the gdexms chart) checks every request with GDEXMS /auth/check and passes the login in X-Gdexms-User, replacing any value the browser sent. The certificate secret is owned by the gdexms Ingress; the new Ingress only uses it. Django apps use FORCE_SCRIPT_NAME and a RemoteUserMiddleware subclass with header HTTP_X_GDEXMS_USER instead.");
@@ -754,7 +894,7 @@ function bullets(s, x, y, w, h, items, fs) {
     "      path: gdex/pgdb01\n" +
     "      property: dssdbpass", 11.5);
   foot(s);
-  s.addNotes("The certificate secret incommon-cert-gdexms belongs to the gdexms Ingress (cert-manager runs there); the new Ingress only uses it. Traefik sends /<app> to the new service because the longer path wins over gdexms's '/'. Secret values are entered in OpenBao by a person, never committed.");
+  s.addNotes("The certificate secret incommon-cert-gdexms belongs to the gdexms Ingress (cert-manager runs there); the new Ingress only uses it. Traefik sends /<app> to the new service because the more specific path wins over gdexms's '/'. Secret values are entered in OpenBao by a person, never committed.");
 })();
 
 // ============================================================ 12c ADD AN APP: STEPS 5-6
@@ -791,6 +931,14 @@ function bullets(s, x, y, w, h, items, fs) {
   foot(s);
   s.addNotes("/metrics went this way: Nick (CIRRUS) created the Argo CD application; everything else is in the repo. Without the PR token the deploy PR comes from github-actions[bot] and its CI waits for 'Approve and run workflows'. Later releases repeat b to d with the next version.");
 })();
+
+// ============================================================ DEMO 4: WHERE /metrics LIVES
+demoSlide(4, "Where /metrics Lives", "The repo is the whole recipe for a new app; only Argo CD is set up by CIRRUS.", [
+  ["The app, Dockerfile, chart and workflows", "NCAR/gdex-python-metrics", "https://github.com/NCAR/gdex-python-metrics"],
+  ["The path, host and sign-in middleware", "helm/.../values.yaml", "https://github.com/NCAR/gdex-python-metrics/blob/main/helm/gdex-metrics/values.yaml"],
+  ["A release build and the deploy PR it opened", "Actions", "https://github.com/NCAR/gdex-python-metrics/actions"],
+  ["The version that is live now, in the footer", "/metrics", "https://gdexms.k8s.ucar.edu/metrics"],
+], "In values.yaml point at path, tls (shared host and certificate) and ingress.middleware (the GDEXMS sign-in). In Actions open the latest 'Build and push image' run: smoke test, push, deploy PR. Then show the merged deploy PR changing only the image tag and appVersion.");
 
 // ============================================================ 13 RECAP
 (() => {
