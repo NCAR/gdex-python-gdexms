@@ -242,7 +242,7 @@ const IC = {
     [IC.table, "Config Editor", "28 GDEXDB table pages"],
     [IC.search, "Logs", "record changes and errors, 45 days"],
     [IC.chart, "Usage Reports", "9 view*usage tools as forms"],
-    [IC.download, "Downloads", "Excel, CSV or text: all, page or filtered"],
+    [IC.download, "Downloads", "Excel, CSV, text or JSON: all, page or filtered"],
     [IC.stop, "Limits", "big queries stop and cancel in GDEXDB"],
   ];
   const gx0=6.25, gy0=1.65, cw=3.35, ch=1.55, gapx=0.25, gapy=0.2;
@@ -561,7 +561,7 @@ demoSlide(1, "Sign In and the Two Gates", "UCAR VPN on if off site. Shows the En
       cmd:"/            # your requests\n/?who=all    # every specialist", link:"gdexms.k8s.ucar.edu/" },
     { c:GREEN, ic:IC.table, t:"Configuration Editor",
       d:"28 table pages for dsarch, dscheck, dsrqst, dsupdt and users: the screens of the old PHP editor.",
-      cmd:"/config-editor/\n/config-editor/<page>.php", link:"gdexms.k8s.ucar.edu/config-editor/" },
+      cmd:"/config-editor/<page>.php\n# Export: pick Excel, CSV,\n#   text or JSON in a popup", link:"gdexms.k8s.ucar.edu/config-editor/" },
     { c:AMBER, ic:IC.search, t:"Logs",
       d:"GDEXMS output kept 45 days in CIRRUS Loki. Filter by record changes, errors, login or text.",
       cmd:"/logs\n# no Grafana account needed", link:"gdexms.k8s.ucar.edu/logs" },
@@ -594,7 +594,7 @@ demoSlide(1, "Sign In and the Two Gates", "UCAR VPN on if off site. Shows the En
 demoSlide(2, "Dashboard, Editor and Logs", "Read-only tour: nothing is saved during the demo.", [
   ["Your requests, the flags and your dscheck jobs", "gdexms.k8s.ucar.edu/", "https://gdexms.k8s.ucar.edu/"],
   ["Every specialist's requests", "/?who=all", "https://gdexms.k8s.ucar.edu/?who=all"],
-  ["Open a table page and view one record; close without saving", "/config-editor/", "https://gdexms.k8s.ucar.edu/config-editor/"],
+  ["Open a table page, view one record, then click Export to show the format popup; close without saving", "/config-editor/", "https://gdexms.k8s.ucar.edu/config-editor/"],
   ["Find your own sign-in and changes by login", "/logs", "https://gdexms.k8s.ucar.edu/logs"],
 ], "Do not change real request statuses or records during the demo; view only. On the Logs page, filter by your login to show the sign-in from demo 1; a record change shows as gdexms <login>: <sql> [values] (n rows). If a page is slow, the dashboard has a Refresh button and an as-of time.");
 
@@ -634,23 +634,28 @@ demoSlide(2, "Dashboard, Editor and Logs", "Read-only tour: nothing is saved dur
   s.addText("Choose the format once (the browser remembers it); every button then downloads in that format.", {
     x:0.5, y:1.6, w:10.0, h:0.45, fontFace:SANS, fontSize:14.5, color:INK, margin:0, valign:"top" });
   reftable(s, 0.5, 2.25, 5.9, [1.9, 4.0], [
-    ["Excel (.xlsx)", "Numbers stay numbers; heading frozen; AutoFilter on"],
+    ["Excel (.xlsx)", "Numbers kept; heading frozen; AutoFilter"],
     ["CSV (.csv)", "Plain values; formula-like text gets a leading '"],
-    ["Text (.txt)", "Aligned columns as on the page, command line on top"],
+    ["Text (.txt)", "Aligned columns, command line on top"],
+    ["JSON (.json)", "One object per row; numbers stay numbers"],
   ], ["Format", "What you get"], DEEP, DEEP, 12.5);
   reftable(s, 6.85, 2.25, 6.0, [1.9, 4.1], [
     ["Download all", "Every row and the totals; the report runs again"],
-    ["Current page", "Shown when the report has more rows than a page"],
+    ["Current page", "Shown when rows exceed one page"],
     ["Filtered rows", "Shown while a filter is applied"],
   ], ["Button", "Rows"], GREEN, GREEN, 12.5);
-  s.addText("File names say what is inside", { x:0.5, y:4.4, w:6.0, h:0.35, fontFace:SANS, bold:true, fontSize:13, color:DEEP, margin:0 });
-  code(s, 0.5, 4.8, 12.35, 0.6, "allusage.xlsx      allusage-page2.csv      allusage-filtered.txt", 14);
+  s.addText("File names say what is inside", { x:0.5, y:4.45, w:6.0, h:0.35, fontFace:SANS, bold:true, fontSize:13, color:DEEP, margin:0 });
+  code(s, 0.5, 4.85, 12.35, 0.55, "allusage.xlsx    allusage-page2.csv    allusage-filtered.txt    allusage.json", 14);
   strip(s, 0.5, 5.7, 10.9, 0.6, [
     { text:"No rerun for a page or a filter.  ", options:{ bold:true, color:AMBERLT } },
     { text:"The page sends the rows it holds to the server, which builds the file in the chosen format.", options:{ color:"C3D7EE" } },
   ], 11.5);
+  s.addText([
+    { text:"Config Editor too: ", options:{ bold:true, color:DEEP } },
+    { text:"its Export button opens a popup with the same four formats, for every row matching the search.", options:{ color:INK } },
+  ], { x:0.5, y:6.4, w:12.35, h:0.35, fontFace:SANS, fontSize:12.5, margin:0, valign:"middle" });
   foot(s);
-  s.addNotes("Download all reruns the report on the server. Current page and filtered rows POST the rows already in the browser to /metrics/<report>/export.");
+  s.addNotes("Download all reruns the report on the server. Current page and filtered rows POST the rows already in the browser to /metrics/<report>/export. JSON holds the report title, the command line, the column titles and one object per row keyed by column title; empty cells are null, and a totals object is added when the report has totals. In the Config Editor, Export opens a popup; the last format chosen is preselected next time, and a plain ?export=1 link still gives CSV.");
 })();
 
 // ============================================================ 8 LIMITS
@@ -687,8 +692,8 @@ demoSlide(3, "A Usage Report, End to End", "Keep the conditions small (one datas
   ["Pick a report from the list", "/metrics", "https://gdexms.k8s.ucar.edu/metrics"],
   ["All usage: set a small range and run it", "/metrics/all", "https://gdexms.k8s.ucar.edu/metrics/all"],
   ["Sort, filter and change Rows per page; point out the command line shown", "", ""],
-  ["Download Current Page and Filtered rows as CSV, then all rows as Excel", "", ""],
-], "Do not run a large report live to show the time limit: it takes 4 minutes to stop. Describe it from slide 15 (Big Queries) instead. The command line on the result page is the same view*usage command, so staff can rerun it in a terminal. Check the footer version (1.0.10).");
+  ["Download Current Page as CSV, Filtered rows as JSON, then all rows as Excel", "", ""],
+], "Do not run a large report live to show the time limit: it takes 4 minutes to stop. Describe it from slide 15 (Big Queries) instead. The command line on the result page is the same view*usage command, so staff can rerun it in a terminal. Check the footer version (1.0.11).");
 
 // ============================================================ 9 SHIPPING
 (() => {
@@ -968,7 +973,7 @@ demoSlide(4, "Where /metrics Lives", "The repo is the whole recipe for a new app
   const s = p.addSlide(); boldStatement(s);
   s.addText("Any Questions?", { x:BOLD_X, y:1.18, w:BOLD_W, h:3.0, fontFace:SERIF, bold:true, fontSize:54, color:LIGHT, margin:0, valign:"bottom" });
   s.addShape(p.ShapeType.line, { x:BOLD_X, y:4.55, w:0.88, h:0, line:{color:AMBERLT, width:3} });
-  s.addText("Thank you \u2014 GDEXMS 1.0.19 and GDEX Usage Reports 1.0.10 are live at gdexms.k8s.ucar.edu.", {
+  s.addText("Thank you \u2014 GDEXMS 1.0.21 and GDEX Usage Reports 1.0.11 are live at gdexms.k8s.ucar.edu.", {
     x:BOLD_X, y:4.85, w:BOLD_W, h:0.5, fontFace:SANS, fontSize:16, color:"D5E8FA", margin:0 });
   s.addShape(p.ShapeType.roundRect, { x:BOLD_X, y:5.65, w:BOLD_W, h:0.75, rectRadius:0.1, fill:{color:INK}, line:{color:AMBERLT, width:1} });
   s.addText([
