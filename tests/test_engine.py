@@ -165,6 +165,15 @@ def test_summary_and_export():
    csv = page.editor.export_info()
    assert csv.startswith('"Check<br>Index","Command","Command Argument Options"')
    assert '"1","dsarch","a ""q""b"' in csv and csv.endswith('\r\n')
+   doc = json.loads(page.editor.export_info('json'))
+   assert doc['titles'][:2] == ['Check Index', 'Command'] and doc['rows'][0]['Command Argument Options'] == 'a "q"\nb'
+   text = page.editor.export_info('txt').splitlines()
+   assert text[0].startswith('Check Index  Command') and text[1].startswith('-----------  -------')
+   from io import BytesIO
+   from openpyxl import load_workbook
+   ws = load_workbook(BytesIO(page.editor.export_info('xlsx'))).active
+   assert ws['A1'].value == 'Check Index' and ws['A2'].value == 1 and ws['B2'].value == 'dsarch'
+   assert ws.freeze_panes == 'A2'
 
 
 @pytest.mark.parametrize('page_name, not_summed', [
@@ -217,6 +226,14 @@ def test_routes(client):
    assert 'mate_user_id=' in resp.headers.get('Set-Cookie', '')
    csv = client.get('/config-editor/rdadb_org_type.php?export=1')
    assert csv.mimetype == 'text/csv' and b'"NCAR","NCAR staff"' in csv.data
+   for fmt, mime in (('xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'),
+                     ('csv', 'text/csv'), ('txt', 'text/plain'), ('json', 'application/json')):
+      r = client.get('/config-editor/rdadb_org_type.php?export=1&format=' + fmt)
+      assert r.mimetype == mime and r.headers['Content-Disposition'].endswith('.' + fmt + '"'), fmt
+   assert client.get('/config-editor/rdadb_org_type.php?export=1&format=exe').status_code == 400
+   html = ''.join(r.get('value', '') for r in resp.get_json())
+   assert 'id="exportFormat"' in html and '<option value="json">JSON (.json)</option>' in html
+   assert "?export=1&amp;format='" in html
    assert client.get('/config-editor/js/ajax_table_editor.js').status_code == 200
    assert client.get('/config-editor/css/table_styles.css').status_code == 200
    assert client.get('/config-editor/nosuch.php').status_code == 404

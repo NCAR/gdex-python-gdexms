@@ -28,6 +28,7 @@ from . import __version__
 from .auth import init_auth, oidc_settings
 from .editor.db import EditorDBError, get_db
 from .editor.engine import EditorError, decode_request
+from .editor.export import EXPORT_TYPES
 from .dashboard import init_dashboard
 from .logs import init_logs
 from .pages import PAGES
@@ -155,11 +156,14 @@ def create_app(test_config=None):
             pobj.init_editor()
             resp = jsonify(pobj.editor.main(action, info))
          elif 'export' in request.args:
+            fmt = request.args.get('format', 'csv')   # ?export=1 alone is the PHP-era CSV
+            if fmt not in EXPORT_TYPES:
+               return Response('Unknown export format', status=400, mimetype='text/plain')
             pobj.init_editor()
-            resp = Response(pobj.editor.export_info(), mimetype='text/csv')
+            resp = Response(pobj.editor.export_info(fmt), mimetype=EXPORT_TYPES[fmt][0])
             resp.headers['Cache-Control'] = 'no-cache, must-revalidate'
             resp.headers['Pragma'] = 'no-cache'
-            resp.headers['Content-Disposition'] = 'attachment; filename="{}.csv"'.format(pobj.editor.table_name)
+            resp.headers['Content-Disposition'] = 'attachment; filename="{}.{}"'.format(pobj.editor.table_name, fmt)
          else:
             return render_template('page_shell.html', ajax_url=request.path, pre_html=pobj.pre_html(),
                                    version=__version__)

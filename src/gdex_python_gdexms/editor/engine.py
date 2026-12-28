@@ -29,6 +29,7 @@ import secrets
 
 from .db import valid_ident
 from .edit import EditMixin
+from .export import EXPORT_TYPES, export_body
 from .lang import LANG
 
 SEARCH_OPTS = {
@@ -669,7 +670,7 @@ class TableEditor(EditMixin):
          if has(perms, flag) and not has(perms, 'I'):
             html += '<button onclick="editCopyViewDelete(\'{}\',\'{}\');">{}</button>&nbsp;'.format(vp, action, LANG[label])
       if has(perms, 'X'):
-         html += '<button onclick="window.location=\'' + self.page_url + '?export=1\'">' + LANG['btnExport'] + '</button>&nbsp;'
+         html += self.export_controls()
       if has(perms, 'H'):
          html += '<button onclick="toAjaxTableEditor(\'show_hide_columns\',\'\');">' + LANG['btnShowHide'] + '</button>&nbsp;'
       if has(perms, 'O'):
@@ -693,6 +694,19 @@ class TableEditor(EditMixin):
       elif has(perms, 'S') and self.search_type == 'advanced':
          html += self.advanced_search_html()
       self.ret.append({'layer_id': 'searchButtonsLayer', 'where': 'innerHTML', 'value': html})
+      if has(perms, 'X'):
+         self.ret.append({'where': 'javascript', 'value':
+                          "try{var s=document.getElementById('exportFormat'),f=localStorage.getItem('gdexmsExportFormat');"
+                          "if(s&&f&&s.querySelector('option[value=\"'+f+'\"]'))s.value=f;}catch(e){}"})
+
+   def export_controls(self):
+      """The Export button with its format choice (remembered in the browser)."""
+      opts = ''.join('<option value="{}">{}</option>'.format(f, label) for f, (_, label) in EXPORT_TYPES.items())
+      return ('<select id="exportFormat" title="Export format" onchange="try{localStorage.setItem('
+              '\'gdexmsExportFormat\',this.value);}catch(e){}">' + opts + '</select>&nbsp;'
+              '<button onclick="window.location=\'' + self.page_url + '?export=1&amp;format=\''
+              '+encodeURIComponent(document.getElementById(\'exportFormat\').value)">'
+              + LANG['btnExport'] + '</button>&nbsp;')
 
    def disp_num_drop_down(self):
       value = self.display_num_inc
@@ -876,9 +890,11 @@ class TableEditor(EditMixin):
       self.ret.append({'layer_id': 'recordLayer', 'where': 'innerHTML', 'value': html})
       self.ret.append({'where': 'javascript', 'value': 'showRecordPane();'})
 
-   # ---- CSV export ----------------------------------------------------------
+   # ---- export (Export button) -----------------------------------------------
 
-   def export_info(self):
+   def export_table(self):
+      """The rows the current search selects (all pages) as (titles, rows), all text: the
+      columns with the X permission, each value after the column's csv_export_fun."""
       self.unset_hidden_columns()
       self.set_column_order()
       self.set_paging_vars()
@@ -886,19 +902,22 @@ class TableEditor(EditMixin):
       self.format_select_clause()
       self.format_where_clause()
       rows = self.fetch_rows(limit=False)
-      if not rows:
-         return ''
       cols = [(c, i) for c, i in self.columns.items() if has(i.get('perms'), 'X')]
-      lines = [','.join('"' + i['display_text'] + '"' for c, i in cols)]
+      out = []
       for row in rows:
          vals = []
          for col, info in cols:
             value = row.get(col, '')
             if info.get('csv_export_fun'):
                value = info['csv_export_fun'](col, value, row)
-            vals.append('"' + str(value).replace('\r', '').replace('\n', '').replace('"', '""') + '"')
-         lines.append(','.join(vals))
-      return '\r\n'.join(lines) + '\r\n'
+            vals.append(str(value))
+         out.append(vals)
+      return [i['display_text'] for c, i in cols], out
+
+   def export_info(self, fmt='csv'):
+      """The Export file body in format fmt (xlsx, csv, txt or json)."""
+      titles, rows = self.export_table()
+      return export_body(fmt, self.table_name, titles, rows)
 
    # ---- per-user column preferences (mate_columns), read side ---------------
 
