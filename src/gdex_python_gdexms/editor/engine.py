@@ -694,19 +694,12 @@ class TableEditor(EditMixin):
       elif has(perms, 'S') and self.search_type == 'advanced':
          html += self.advanced_search_html()
       self.ret.append({'layer_id': 'searchButtonsLayer', 'where': 'innerHTML', 'value': html})
-      if has(perms, 'X'):
-         self.ret.append({'where': 'javascript', 'value':
-                          "try{var s=document.getElementById('exportFormat'),f=localStorage.getItem('gdexmsExportFormat');"
-                          "if(s&&f&&s.querySelector('option[value=\"'+f+'\"]'))s.value=f;}catch(e){}"})
 
    def export_controls(self):
-      """The Export button with its format choice (remembered in the browser)."""
-      opts = ''.join('<option value="{}">{}</option>'.format(f, label) for f, (_, label) in EXPORT_TYPES.items())
-      return ('<select id="exportFormat" title="Export format" onchange="try{localStorage.setItem('
-              '\'gdexmsExportFormat\',this.value);}catch(e){}">' + opts + '</select>&nbsp;'
-              '<button onclick="window.location=\'' + self.page_url + '?export=1&amp;format=\''
-              '+encodeURIComponent(document.getElementById(\'exportFormat\').value)">'
-              + LANG['btnExport'] + '</button>&nbsp;')
+      """The Export button; it opens a popup (static/js/export_panel.js) to choose the format."""
+      formats = '|'.join('{}:{}'.format(f, label) for f, (_, label) in EXPORT_TYPES.items())
+      return ('<button type="button" data-url="' + html_esc(self.page_url) + '" data-formats="'
+              + html_esc(formats) + '" onclick="showExportPanel(this);">' + LANG['btnExport'] + '</button>&nbsp;')
 
    def disp_num_drop_down(self):
       value = self.display_num_inc

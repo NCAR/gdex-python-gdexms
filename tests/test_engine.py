@@ -232,8 +232,9 @@ def test_routes(client):
       assert r.mimetype == mime and r.headers['Content-Disposition'].endswith('.' + fmt + '"'), fmt
    assert client.get('/config-editor/rdadb_org_type.php?export=1&format=exe').status_code == 400
    html = ''.join(r.get('value', '') for r in resp.get_json())
-   assert 'id="exportFormat"' in html and '<option value="json">JSON (.json)</option>' in html
-   assert "?export=1&amp;format='" in html
+   assert 'onclick="showExportPanel(this);"' in html and 'data-url="/config-editor/rdadb_org_type.php"' in html
+   assert 'json:JSON (.json)' in html and 'id="exportFormat"' not in html
+   assert b'js/export_panel.js' in page.data and client.get('/config-editor/js/export_panel.js').status_code == 200
    assert client.get('/config-editor/js/ajax_table_editor.js').status_code == 200
    assert client.get('/config-editor/css/table_styles.css').status_code == 200
    assert client.get('/config-editor/nosuch.php').status_code == 404
